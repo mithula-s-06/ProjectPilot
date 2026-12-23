@@ -17,6 +17,24 @@ public class UserService {
     @Autowired
     private com.project.repository.TeamRepository teamRepository;
 
+    @Autowired
+    private com.project.repository.ProjectRepository projectRepository;
+
+    @Autowired
+    private com.project.repository.TaskRepository taskRepository;
+
+    @Autowired
+    private com.project.repository.SuggestionRepository suggestionRepository;
+
+    @Autowired
+    private com.project.repository.NotificationRepository notificationRepository;
+
+    @Autowired
+    private com.project.repository.MemberMetricsRepository memberMetricsRepository;
+
+    @Autowired
+    private com.project.repository.DBFileRepository dbFileRepository;
+
     private void populateDynamicTeams(User user) {
         if (user == null || teamRepository == null) return;
         
@@ -79,7 +97,154 @@ public class UserService {
     }
 
     public void deleteUser(String id) {
-        userRepository.deleteById(id);
+        User user = userRepository.findById(id).orElse(null);
+        if (user != null) {
+            String userEmail = user.getEmail() != null ? user.getEmail().trim() : "";
+            String userName = user.getName() != null ? user.getName().trim() : "";
+
+            // 1. Delete uploaded resume file if exists
+            if (user.getResumeId() != null && !user.getResumeId().trim().isEmpty() && dbFileRepository != null) {
+                try {
+                    dbFileRepository.deleteById(user.getResumeId().trim());
+                } catch (Exception e) {
+                    System.err.println("Failed to delete user resume file: " + e.getMessage());
+                }
+            }
+
+            // 2. Delete member metrics for this user
+            if (!userEmail.isEmpty() && memberMetricsRepository != null) {
+                try {
+                    memberMetricsRepository.findByMemberEmailIgnoreCase(userEmail).ifPresent(m -> memberMetricsRepository.delete(m));
+                } catch (Exception e) {
+                    System.err.println("Failed to delete user metrics: " + e.getMessage());
+                }
+            }
+
+            // 3. Delete suggestions for this user
+            if (!userEmail.isEmpty() && suggestionRepository != null) {
+                try {
+                    java.util.List<com.project.entity.Suggestion> suggestions = suggestionRepository.findByRecipientEmail(userEmail);
+                    if (suggestions != null && !suggestions.isEmpty()) {
+                        suggestionRepository.deleteAll(suggestions);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to delete user suggestions: " + e.getMessage());
+                }
+            }
+
+            // 4. Delete notifications targeted to this user
+            if (!userEmail.isEmpty() && notificationRepository != null) {
+                try {
+                    java.util.List<com.project.entity.Notification> notifications = notificationRepository.findAll();
+                    java.util.List<com.project.entity.Notification> toDelete = new java.util.ArrayList<>();
+                    for (com.project.entity.Notification n : notifications) {
+                        if (n.getTargetEmail() != null && n.getTargetEmail().equalsIgnoreCase(userEmail)) {
+                            toDelete.add(n);
+                        }
+                    }
+                    if (!toDelete.isEmpty()) {
+                        notificationRepository.deleteAll(toDelete);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to delete user notifications: " + e.getMessage());
+                }
+            }
+
+            // 5. Clean up Team references (leader, mentor, or member count)
+            if (teamRepository != null && (!userName.isEmpty() || (user.getTeam() != null && !user.getTeam().trim().isEmpty()))) {
+                try {
+                    java.util.Set<String> userTeams = new java.util.HashSet<>();
+                    if (user.getTeam() != null && !user.getTeam().trim().isEmpty()
+                            && !"Not Assigned".equalsIgnoreCase(user.getTeam().trim())) {
+                        for (String teamName : user.getTeam().split(",")) {
+                            String trimmedTeam = teamName.trim();
+                            if (!trimmedTeam.isEmpty()) {
+                                userTeams.add(trimmedTeam.toLowerCase());
+                            }
+                        }
+                    }
+
+                    java.util.List<com.project.entity.Team> teams = teamRepository.findAll();
+                    for (com.project.entity.Team t : teams) {
+                        boolean modified = false;
+                        if (!userName.isEmpty() && t.getLeaderName() != null && t.getLeaderName().equalsIgnoreCase(userName)) {
+                            t.setLeaderName("Not Assigned");
+                            modified = true;
+                        }
+                        if (!userName.isEmpty() && t.getMentorName() != null && t.getMentorName().equalsIgnoreCase(userName)) {
+                            t.setMentorName("Not Assigned");
+                            modified = true;
+                        }
+                        if (t.getName() != null && userTeams.contains(t.getName().trim().toLowerCase())
+                                && t.getMembersCount() != null && t.getMembersCount() > 0) {
+                            t.setMembersCount(t.getMembersCount() - 1);
+                            modified = true;
+                        }
+                        if (modified) {
+                            teamRepository.save(t);
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to clean up team references: " + e.getMessage());
+                }
+            }
+
+            // 6. Clean up Project references (mentor, assigned tasks)
+            if (projectRepository != null && (!userName.isEmpty() || !userEmail.isEmpty())) {
+                try {
+                    java.util.List<com.project.entity.Project> projects = projectRepository.findAll();
+                    for (com.project.entity.Project p : projects) {
+                        boolean modified = false;
+                        if (!userName.isEmpty() && p.getMentorName() != null && p.getMentorName().equalsIgnoreCase(userName)) {
+                            p.setMentorName("Not Assigned");
+                            modified = true;
+                        }
+                        if (p.getTasks() != null) {
+                            for (com.project.entity.Task task : p.getTasks()) {
+                                if (isAssignedToUser(task, userName, userEmail)) {
+                                    task.setStudent("Unassigned");
+                                    modified = true;
+                                }
+                            }
+                        }
+                        if (modified) {
+                            projectRepository.save(p);
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to clean up project references: " + e.getMessage());
+                }
+            }
+
+            // 7. Clean up standalone Tasks assigned to this user
+            if (taskRepository != null && (!userName.isEmpty() || !userEmail.isEmpty())) {
+                try {
+                    java.util.List<com.project.entity.Task> tasks = taskRepository.findAll();
+                    for (com.project.entity.Task t : tasks) {
+                        if (isAssignedToUser(t, userName, userEmail)) {
+                            t.setStudent("Unassigned");
+                            taskRepository.save(t);
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to clean up task references: " + e.getMessage());
+                }
+            }
+
+            // Finally, delete user document from UserRepository
+            userRepository.delete(user);
+        } else {
+            userRepository.deleteById(id);
+        }
+    }
+
+    private boolean isAssignedToUser(com.project.entity.Task task, String userName, String userEmail) {
+        if (task == null || task.getStudent() == null) {
+            return false;
+        }
+        String assignedStudent = task.getStudent().trim();
+        return (!userName.isEmpty() && assignedStudent.equalsIgnoreCase(userName))
+                || (!userEmail.isEmpty() && assignedStudent.equalsIgnoreCase(userEmail));
     }
 
     private void sanitizeUserSkills(User user) {

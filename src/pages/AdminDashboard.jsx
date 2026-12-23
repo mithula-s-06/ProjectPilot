@@ -749,9 +749,9 @@ const AdminDashboard = () => {
         const parsed = JSON.parse(stored);
         const filtered = parsed.filter(u => u.id !== userId && u.email !== userToDelete?.email);
         localStorage.setItem('registeredUsers', JSON.stringify(filtered));
-        // Sync deletion to MongoDB backend
+        // Sync deletion to MongoDB backend and MySQL auth-service
         try {
-          await api.deleteUserProfile(userId);
+          await api.deleteUserProfile(userId, userToDelete?.email);
 
           // Send user deletion notification to database/admin
           try {

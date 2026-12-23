@@ -352,10 +352,27 @@ export const api = {
     });
   },
 
-  async deleteUserProfile(id) {
-    return await request(`${PROJECT_URL}/api/users/${id}`, {
-      method: 'DELETE',
-    });
+  async deleteUserProfile(id, email = null) {
+    let result = null;
+    try {
+      result = await request(`${PROJECT_URL}/api/users/${id}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      console.warn('Deleting user in MongoDB failed:', err);
+    }
+
+    if (email) {
+      try {
+        await request(`${AUTH_URL}/api/auth/users?email=${encodeURIComponent(email)}`, {
+          method: 'DELETE',
+        });
+      } catch (authErr) {
+        console.warn('Deleting user in auth-service (MySQL) failed:', authErr);
+      }
+    }
+
+    return result;
   },
 
   async updateUserProfile(id, profileData) {

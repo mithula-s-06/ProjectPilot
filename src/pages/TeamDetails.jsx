@@ -139,14 +139,12 @@ const TeamDetails = ({ team, onBack, onUpdateTeamHealth }) => {
     };
   }, [team]);
 
-  if (!team) return null;
-
   const leader = dynamicRoster.leaderName;
   const members = dynamicRoster.memberNames;
 
-  const progress = activeProject ? activeProject.progress : (team.progress || 82);
+  const progress = activeProject ? activeProject.progress : (team?.progress || 82);
 
-  const milestones = activeProject && activeProject.milestones ? activeProject.milestones : (team.milestones || [
+  const milestones = activeProject && activeProject.milestones ? activeProject.milestones : (team?.milestones || [
     { name: 'Requirement Analysis', dueDate: '2026-06-05', status: 'Completed' },
     { name: 'Database Architecture design', dueDate: '2026-06-18', status: 'Completed' },
     { name: 'Vite UI connection endpoints', dueDate: '2026-07-02', status: 'Pending' }
@@ -165,7 +163,7 @@ const TeamDetails = ({ team, onBack, onUpdateTeamHealth }) => {
     };
   }, [memberMetrics]);
 
-  const tasks = activeProject && activeProject.tasks ? activeProject.tasks : (team.tasks || [
+  const tasks = activeProject && activeProject.tasks ? activeProject.tasks : (team?.tasks || [
     { status: 'Completed' }, { status: 'Completed' }, { status: 'In Progress' }, { status: 'Pending' }
   ]);
 
@@ -350,6 +348,8 @@ const TeamDetails = ({ team, onBack, onUpdateTeamHealth }) => {
 
     return allLinks;
   }, [activeProject]);
+
+  if (!team) return null;
 
   return (
     <div className="space-y-6 w-full text-left animate-fade-in pb-12">

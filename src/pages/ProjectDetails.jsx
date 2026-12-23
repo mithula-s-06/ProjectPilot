@@ -9,9 +9,9 @@ import GithubContributionCard from '../components/GithubContributionCard';
 import MentorFeedbackCard from '../components/MentorFeedbackCard';
 
 const ProjectDetails = ({ project, onBack, onNavigateToSubmitReport, onNavigateToEditReport, onSubmitWeeklyReport, onUpdateTasks }) => {
-  if (!project) return null;
-
-  const [dynamicFeedback, setDynamicFeedback] = useState(project.mentorFeedback || { latestFeedback: 'No feedback submitted yet.', date: '--', allComments: [] });
+  const [dynamicFeedback, setDynamicFeedback] = useState(
+    project?.mentorFeedback || { latestFeedback: 'No feedback submitted yet.', date: '--', allComments: [] }
+  );
 
   const handleUpdateHealth = async (newHealth) => {
     try {
@@ -51,6 +51,7 @@ const ProjectDetails = ({ project, onBack, onNavigateToSubmitReport, onNavigateT
 
   useEffect(() => {
     async function loadDynamicSuggestions() {
+      if (!project) return;
       try {
         const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
         const userEmail = (currentUser.email || '').trim().toLowerCase();
@@ -94,6 +95,8 @@ const ProjectDetails = ({ project, onBack, onNavigateToSubmitReport, onNavigateT
     }
     loadDynamicSuggestions();
   }, [project]);
+
+  if (!project) return null;
 
   const getTeamName = () => {
     if (project.teamName) return project.teamName;

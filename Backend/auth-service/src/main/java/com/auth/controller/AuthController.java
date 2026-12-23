@@ -88,4 +88,20 @@ public class AuthController {
         String token = jwtUtil.generateToken(user.getEmail(), user.getId(), user.getRole());
         return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail(), user.getRole(), user.getName()));
     }
+
+    @DeleteMapping(value = {"/users/{email:.+}", "/users"})
+    public ResponseEntity<?> deleteUserByEmail(
+            @PathVariable(value = "email", required = false) String email,
+            @RequestParam(value = "email", required = false) String emailParam) {
+        String targetEmail = (email != null && !email.trim().isEmpty()) ? email : emailParam;
+        if (targetEmail == null || targetEmail.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body("Email parameter is required");
+        }
+        return appUserRepository.findByEmail(targetEmail.trim())
+                .map(user -> {
+                    appUserRepository.delete(user);
+                    return ResponseEntity.ok("User deleted successfully from auth database");
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 }
