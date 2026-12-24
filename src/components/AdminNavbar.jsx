@@ -3,6 +3,7 @@ import { FiBell, FiMenu, FiShield } from 'react-icons/fi';
 import NotificationDropdown from './NotificationDropdown';
 import ProfileMenu from './ProfileMenu';
 import ThemeToggle from './ThemeToggle';
+import { filterNotificationsByPrefs } from '../utils/preferences';
 
 const AdminNavbar = ({ 
   activeTab, 
@@ -112,7 +113,7 @@ const AdminNavbar = ({
             aria-label="View notifications"
           >
             <FiBell className="w-5 h-5" />
-            {notifications.length > 0 && (
+            {filterNotificationsByPrefs(notifications).length > 0 && (
               <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-brand-card animate-pulse" />
             )}
           </button>

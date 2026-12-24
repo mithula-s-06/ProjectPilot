@@ -33,6 +33,136 @@ public class ProjectController {
         this.aiService = aiService;
     }
 
+    @GetMapping("/platform-summary")
+    public java.util.Map<String, Object> getPlatformSummary() {
+        List<Project> projects = projectRepository.findAll();
+        if (projects == null) {
+            projects = new ArrayList<>();
+        }
+
+        int healthSum = 0;
+        int healthCount = 0;
+        int highRiskProjects = 0;
+        int warningProjects = 0;
+
+        java.util.Set<String> countedReportIds = new java.util.HashSet<>();
+        int totalReports = 0;
+        int approvedReports = 0;
+        int flaggedReports = 0;
+
+        java.util.Map<String, Milestone> uniqueMilestones = new java.util.LinkedHashMap<>();
+        LocalDate today = LocalDate.now();
+
+        for (Project p : projects) {
+            if (p.getHealth() != null) {
+                healthSum += p.getHealth();
+                healthCount++;
+            }
+            String projStatus = p.getStatus() != null ? p.getStatus().trim().toLowerCase() : "";
+            if (projStatus.contains("high") || projStatus.contains("critical") || projStatus.contains("at risk")) {
+                highRiskProjects++;
+            } else if (projStatus.contains("warning") || projStatus.contains("review")) {
+                warningProjects++;
+            }
+
+            if (p.getWeeklyReports() != null) {
+                for (WeeklyReport r : p.getWeeklyReports()) {
+                    if (r == null) continue;
+                    String rKey = r.getId() != null ? r.getId() : ("wr-" + System.identityHashCode(r));
+                    if (!countedReportIds.add(rKey)) continue;
+
+                    totalReports++;
+                    String repStatus = r.getSubmissionStatus() != null ? r.getSubmissionStatus().trim() : "";
+                    if ("Approved".equalsIgnoreCase(repStatus) || "Verified".equalsIgnoreCase(repStatus)) {
+                        approvedReports++;
+                    }
+                    if (Boolean.TRUE.equals(r.getIsFlagged())
+                            || (r.getSimilarityScore() != null && r.getSimilarityScore() >= 50.0)
+                            || (r.getAiGeneratedScore() != null && r.getAiGeneratedScore() >= 60.0)) {
+                        flaggedReports++;
+                    }
+                }
+            }
+
+            if (p.getTasks() != null) {
+                for (Task t : p.getTasks()) {
+                    if (t != null && t.getReportDetails() != null) {
+                        WeeklyReport r = t.getReportDetails();
+                        String rKey = r.getId() != null ? r.getId() : ("task-wr-" + t.getId());
+                        if (!countedReportIds.add(rKey)) continue;
+
+                        totalReports++;
+                        String repStatus = r.getSubmissionStatus() != null ? r.getSubmissionStatus().trim() : "";
+                        if ("Approved".equalsIgnoreCase(repStatus) || "Verified".equalsIgnoreCase(repStatus)) {
+                            approvedReports++;
+                        }
+                        if (Boolean.TRUE.equals(r.getIsFlagged())
+                                || (r.getSimilarityScore() != null && r.getSimilarityScore() >= 50.0)
+                                || (r.getAiGeneratedScore() != null && r.getAiGeneratedScore() >= 60.0)) {
+                            flaggedReports++;
+                        }
+                    }
+                }
+            }
+
+            if (p.getMilestones() != null) {
+                for (Milestone m : p.getMilestones()) {
+                    if (m != null) {
+                        String mKey = m.getId() != null ? m.getId() : ("ms-" + System.identityHashCode(m));
+                        uniqueMilestones.putIfAbsent(mKey, m);
+                    }
+                }
+            }
+        }
+
+        List<Milestone> standaloneMilestones = milestoneRepository.findAll();
+        if (standaloneMilestones != null) {
+            for (Milestone m : standaloneMilestones) {
+                if (m != null) {
+                    String mKey = m.getId() != null ? m.getId() : ("ms-" + System.identityHashCode(m));
+                    uniqueMilestones.putIfAbsent(mKey, m);
+                }
+            }
+        }
+
+        int completedMilestones = 0;
+        int overdueMilestones = 0;
+        for (Milestone m : uniqueMilestones.values()) {
+            boolean isCompleted = "Completed".equalsIgnoreCase(m.getStatus())
+                    || (m.getProgress() != null && m.getProgress() >= 100);
+            if (isCompleted) {
+                completedMilestones++;
+            } else if (m.getDueDate() != null && m.getDueDate().isBefore(today)) {
+                overdueMilestones++;
+            }
+        }
+
+        int avgHealth = healthCount > 0 ? Math.round((float) healthSum / healthCount) : 0;
+
+        String riskLevel;
+        if (projects.isEmpty()) {
+            riskLevel = "No Data";
+        } else if (avgHealth < 60
+                || highRiskProjects > 0
+                || (totalReports > 0 && ((double) flaggedReports / totalReports) >= 0.30)) {
+            riskLevel = "High";
+        } else if (avgHealth < 80 || warningProjects > 0 || flaggedReports > 0 || overdueMilestones > 0) {
+            riskLevel = "Medium";
+        } else {
+            riskLevel = "Low";
+        }
+
+        java.util.Map<String, Object> summary = new java.util.HashMap<>();
+        summary.put("healthScore", avgHealth);
+        summary.put("riskLevel", riskLevel);
+        summary.put("approvedReports", approvedReports);
+        summary.put("completedMilestones", completedMilestones);
+        summary.put("totalProjects", projects.size());
+        summary.put("totalReports", totalReports);
+        summary.put("totalMilestones", uniqueMilestones.size());
+        return summary;
+    }
+
     @GetMapping
     public List<Project> listProjects(
             @RequestParam(defaultValue = "0") int page,

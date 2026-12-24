@@ -3,6 +3,7 @@ import { FiBell, FiMenu, FiUser, FiChevronDown } from 'react-icons/fi';
 import NotificationDropdown from './NotificationDropdown';
 import ProfileMenu from './ProfileMenu';
 import ThemeToggle from './ThemeToggle';
+import { filterNotificationsByPrefs } from '../utils/preferences';
 
 const MentorNavbar = ({ 
   activeTab, 
@@ -93,7 +94,7 @@ const MentorNavbar = ({
             className="p-2 rounded-full border border-brand-border text-brand-text-muted hover:text-brand-text hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors duration-300 relative focus:outline-none cursor-pointer"
           >
             <FiBell className="w-5 h-5" />
-            {notifications.length > 0 && (
+            {filterNotificationsByPrefs(notifications).length > 0 && (
               <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-brand-card animate-pulse" />
             )}
           </button>

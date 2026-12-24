@@ -1428,7 +1428,7 @@ const TeamLeaderDashboard = () => {
       />
 
       {/* Frame wrapper */}
-      <div className="flex flex-grow relative overflow-hidden">
+      <div className="flex flex-1 min-h-0 relative overflow-hidden">
         
         {/* DESKTOP FIXED SIDEBAR */}
         <TeamLeaderSidebar
@@ -1444,7 +1444,7 @@ const TeamLeaderDashboard = () => {
           <>
             <div 
               onClick={() => setMobileSidebarOpen(false)}
-              className="md:hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity duration-300"
+              className="md:hidden fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-sm z-40 transition-opacity duration-300"
             />
             <aside className="md:hidden fixed inset-y-0 left-0 w-64 bg-brand-card border-r border-brand-border p-5 z-50 flex flex-col justify-between shadow-2xl animate-slide-right">
               <div className="space-y-6">
@@ -1504,7 +1504,7 @@ const TeamLeaderDashboard = () => {
         )}
 
         {/* MAIN CONTENT AREA */}
-        <main className="flex-grow transition-all duration-300 p-6 sm:p-8 h-[calc(100vh-76px)] overflow-y-auto flex flex-col justify-between">
+        <main className="flex-1 min-w-0 transition-all duration-300 p-6 sm:p-8 h-full overflow-y-auto flex flex-col justify-between">
           <div className="max-w-7xl mx-auto w-full flex-grow">
             {renderActiveTabContent()}
           </div>
@@ -1521,7 +1521,7 @@ const TeamLeaderDashboard = () => {
         <>
           <div 
             onClick={() => setShowLogoutModal(false)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-slate-200 bg-white shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">
@@ -1564,7 +1564,7 @@ const TeamLeaderDashboard = () => {
         <>
           <div 
             onClick={() => setDeleteConfirm(null)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">

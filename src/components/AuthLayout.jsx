@@ -1,15 +1,145 @@
-import React from 'react';
-import { 
-  FiArrowLeft, FiGithub, FiCheckCircle, FiFileText, 
-  FiCalendar, FiUser, FiActivity, FiCpu, FiTrendingUp, 
-  FiAlertTriangle, FiMessageSquare 
+import React, { useState, useEffect } from 'react';
+import {
+  FiArrowLeft, FiFileText, FiCalendar, FiActivity, FiAlertTriangle
 } from 'react-icons/fi';
 import { RiSparklingLine } from 'react-icons/ri';
 import ThemeToggle from './ThemeToggle';
 import { usePage } from '../hooks/usePage';
+import { api } from '../utils/api';
+
+function computeSummaryFromCachedProjects(projects) {
+  if (!Array.isArray(projects) || projects.length === 0) {
+    return null;
+  }
+
+  let healthSum = 0;
+  let healthCount = 0;
+  let highRiskProjects = 0;
+  let warningProjects = 0;
+  let totalReports = 0;
+  let approvedReports = 0;
+  let flaggedReports = 0;
+  let overdueMilestones = 0;
+  const seenReportIds = new Set();
+  const seenMilestones = new Map();
+  const today = new Date().toISOString().split('T')[0];
+
+  for (const p of projects) {
+    if (p?.health !== undefined && p?.health !== null) {
+      healthSum += Number(p.health) || 0;
+      healthCount++;
+    }
+    const statusLower = String(p?.status || '').toLowerCase();
+    if (statusLower.includes('high') || statusLower.includes('critical') || statusLower.includes('at risk')) {
+      highRiskProjects++;
+    } else if (statusLower.includes('warning') || statusLower.includes('review')) {
+      warningProjects++;
+    }
+
+    for (const r of p?.weeklyReports || []) {
+      if (!r) continue;
+      const rKey = r.id || `wr-${totalReports}`;
+      if (seenReportIds.has(rKey)) continue;
+      seenReportIds.add(rKey);
+      totalReports++;
+      const repStatus = String(r.submissionStatus || '').trim().toLowerCase();
+      if (repStatus === 'approved' || repStatus === 'verified') {
+        approvedReports++;
+      }
+      if (r.isFlagged || (r.similarityScore ?? 0) >= 50 || (r.aiGeneratedScore ?? 0) >= 60) {
+        flaggedReports++;
+      }
+    }
+
+    for (const t of p?.tasks || []) {
+      const r = t?.reportDetails;
+      if (!r) continue;
+      const rKey = r.id || `task-wr-${t.id}`;
+      if (seenReportIds.has(rKey)) continue;
+      seenReportIds.add(rKey);
+      totalReports++;
+      const repStatus = String(r.submissionStatus || '').trim().toLowerCase();
+      if (repStatus === 'approved' || repStatus === 'verified') {
+        approvedReports++;
+      }
+      if (r.isFlagged || (r.similarityScore ?? 0) >= 50 || (r.aiGeneratedScore ?? 0) >= 60) {
+        flaggedReports++;
+      }
+    }
+
+    for (const m of p?.milestones || []) {
+      if (!m) continue;
+      const mKey = m.id || `ms-${seenMilestones.size}`;
+      if (!seenMilestones.has(mKey)) {
+        seenMilestones.set(mKey, m);
+      }
+    }
+  }
+
+  let completedMilestones = 0;
+  for (const m of seenMilestones.values()) {
+    const isCompleted = String(m.status || '').toLowerCase() === 'completed' || (m.progress ?? 0) >= 100;
+    if (isCompleted) {
+      completedMilestones++;
+    } else if (m.dueDate && m.dueDate < today) {
+      overdueMilestones++;
+    }
+  }
+
+  const healthScore = healthCount > 0 ? Math.round(healthSum / healthCount) : 0;
+  let riskLevel = 'Low';
+  if (healthScore < 60 || highRiskProjects > 0 || (totalReports > 0 && flaggedReports / totalReports >= 0.3)) {
+    riskLevel = 'High';
+  } else if (healthScore < 80 || warningProjects > 0 || flaggedReports > 0 || overdueMilestones > 0) {
+    riskLevel = 'Medium';
+  }
+
+  return { healthScore, riskLevel, approvedReports, completedMilestones };
+}
 
 const AuthLayout = ({ children, illustrationHeading, illustrationDescription }) => {
   const { navigateTo } = usePage();
+  const [summary, setSummary] = useState({
+    healthScore: null,
+    riskLevel: null,
+    approvedReports: null,
+    completedMilestones: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function loadPlatformSummary() {
+      try {
+        const data = await api.getPlatformSummary();
+        if (active && data) {
+          setSummary({
+            healthScore: data.healthScore ?? 0,
+            riskLevel: data.riskLevel ?? 'No Data',
+            approvedReports: data.approvedReports ?? 0,
+            completedMilestones: data.completedMilestones ?? 0,
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Fetching live platform summary failed:', err);
+      }
+
+      try {
+        const cached = JSON.parse(localStorage.getItem('projects') || '[]');
+        const fallback = computeSummaryFromCachedProjects(cached);
+        if (active && fallback) {
+          setSummary(fallback);
+        }
+      } catch {
+        // Leave null placeholders if unavailable
+      }
+    }
+
+    loadPlatformSummary();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="relative min-h-screen flex flex-col justify-between overflow-x-hidden bg-brand-bg text-brand-text transition-colors duration-300">
@@ -53,7 +183,7 @@ const AuthLayout = ({ children, illustrationHeading, illustrationDescription }) 
             <div className="absolute -top-20 -right-20 w-60 h-60 rounded-full bg-primary/10 blur-[80px] pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-60 h-60 rounded-full bg-secondary/15 blur-[80px] pointer-events-none" />
 
-            {/* Illustration Graphic Area with 8 Floating Cards */}
+            {/* Illustration Graphic Area with 4 Live Overview Cards */}
             <div className="relative flex-grow flex items-center justify-center select-none scale-95 xl:scale-100">
               
               {/* Rotating Orbit rings */}
@@ -67,78 +197,48 @@ const AuthLayout = ({ children, illustrationHeading, illustrationDescription }) 
                 <span className="absolute w-1.5 h-1.5 rounded-full bg-secondary bottom-3 right-6 animate-pulse" />
               </div>
 
-              {/* FLOATING GLOW CARDS (8 total) */}
-              
-              {/* 1. AI Assistant */}
+              {/* 1. Health Score */}
               <div
-                className="absolute top-2 left-8 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
-                style={{ animationDuration: '6s' }}
-              >
-                <FiCpu className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="text-[10px] font-semibold">AI Assistant: Online</span>
-              </div>
-
-              {/* 2. GitHub Repository */}
-              <div
-                className="absolute top-16 right-16 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
-                style={{ animationDuration: '4s' }}
-              >
-                <FiGithub className="w-3.5 h-3.5 text-slate-300" />
-                <span className="text-[10px] font-semibold">Repo: active</span>
-              </div>
-
-              {/* 3. Project Health Score */}
-              <div
-                className="absolute top-36 -left-4 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
+                className="absolute top-12 left-4 p-2.5 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
                 style={{ animationDuration: '5s', animationDelay: '-1s' }}
               >
                 <FiActivity className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-[10px] font-semibold">Health Score: 95%</span>
+                <span className="text-[10px] font-semibold">
+                  Health Score: {summary.healthScore !== null ? `${summary.healthScore}%` : '--'}
+                </span>
               </div>
 
-              {/* 4. Weekly Report */}
+              {/* 2. Approved Reports */}
               <div
-                className="absolute top-44 right-0 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
+                className="absolute top-16 right-4 p-2.5 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
                 style={{ animationDuration: '5.5s', animationDelay: '-3s' }}
               >
                 <FiFileText className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-[10px] font-semibold">Report: Approved</span>
+                <span className="text-[10px] font-semibold">
+                  Approved Reports: {summary.approvedReports !== null ? summary.approvedReports : '--'}
+                </span>
               </div>
 
-              {/* 5. Mentor Feedback */}
+              {/* 3. Risk Level */}
               <div
-                className="absolute bottom-28 left-6 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
-                style={{ animationDuration: '6.5s', animationDelay: '-2s' }}
-              >
-                <FiMessageSquare className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="text-[10px] font-semibold">Mentor: 2 Reviews</span>
-              </div>
-
-              {/* 6. Risk Prediction */}
-              <div
-                className="absolute bottom-16 right-12 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
+                className="absolute bottom-16 left-6 p-2.5 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
                 style={{ animationDuration: '4.5s', animationDelay: '-1.5s' }}
               >
                 <FiAlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                <span className="text-[10px] font-semibold">Risk Level: Low</span>
+                <span className="text-[10px] font-semibold">
+                  Risk Level: {summary.riskLevel || '--'}
+                </span>
               </div>
 
-              {/* 7. Team Progress */}
+              {/* 4. Completed Milestones */}
               <div
-                className="absolute bottom-2 -left-2 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
-                style={{ animationDuration: '7.5s' }}
-              >
-                <FiTrendingUp className="w-3.5 h-3.5 text-primary" />
-                <span className="text-[10px] font-semibold">Progress: 88%</span>
-              </div>
-
-              {/* 8. Milestone Tracking */}
-              <div
-                className="absolute bottom-2 right-4 p-2 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-pulse"
+                className="absolute bottom-12 right-4 p-2.5 rounded-lg border border-brand-border bg-slate-900/90 dark:bg-brand-card/90 text-white flex items-center gap-2 shadow-md animate-bounce"
                 style={{ animationDuration: '6s', animationDelay: '-0.5s' }}
               >
                 <FiCalendar className="w-3.5 h-3.5 text-secondary" />
-                <span className="text-[10px] font-semibold">Milestone 3: On Time</span>
+                <span className="text-[10px] font-semibold">
+                  Completed Milestones: {summary.completedMilestones !== null ? summary.completedMilestones : '--'}
+                </span>
               </div>
 
             </div>

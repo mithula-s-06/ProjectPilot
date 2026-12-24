@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FiX, FiSearch } from 'react-icons/fi';
 
 const AssignMentorModal = ({ isOpen = true, onClose, mentors, onAssign, currentMentorName }) => {
@@ -17,9 +18,15 @@ const AssignMentorModal = ({ isOpen = true, onClose, mentors, onAssign, currentM
     );
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 relative overflow-hidden animate-slide-up">
+  return createPortal(
+    <div
+      onClick={onClose}
+      className="fixed inset-0 !m-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 relative overflow-hidden animate-slide-up"
+      >
         
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
@@ -83,7 +90,8 @@ const AssignMentorModal = ({ isOpen = true, onClose, mentors, onAssign, currentM
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

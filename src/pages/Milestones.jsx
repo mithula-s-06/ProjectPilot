@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FiPlus, FiX, FiCheck, FiCalendar, FiFlag, FiTrash2, FiEdit, FiArrowLeft } from 'react-icons/fi';
 import { addNotification } from '../utils/api';
 import ConfirmModal from '../components/ConfirmModal';
+import { useLoading } from '../hooks/useLoading';
 
 const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) => {
+  const { withLoading } = useLoading();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null);
@@ -64,20 +67,22 @@ const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) =
       confirmText: 'Update Status',
       cancelText: 'Cancel',
       variant: 'primary',
-      onConfirm: () => {
+      onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
-        const nextMilestones = milestones.map(m =>
-          m.id === id ? { ...m, status: nextStatus, progress: nextProgress } : m
-        );
-        setMilestones(nextMilestones);
-        if (selectedProject) {
-          selectedProject.milestones = nextMilestones;
-          setSelectedProject({ ...selectedProject });
-        }
-        if (onUpdateMilestones && selectedProject) {
-          onUpdateMilestones(nextMilestones, selectedProject.id);
-        }
-        showToast(`Milestone updated to ${nextStatus}!`, 'success');
+        await withLoading('Updating milestone status...', async () => {
+          const nextMilestones = milestones.map(m =>
+            m.id === id ? { ...m, status: nextStatus, progress: nextProgress } : m
+          );
+          setMilestones(nextMilestones);
+          if (selectedProject) {
+            selectedProject.milestones = nextMilestones;
+            setSelectedProject({ ...selectedProject });
+          }
+          if (onUpdateMilestones && selectedProject) {
+            await onUpdateMilestones(nextMilestones, selectedProject.id);
+          }
+          showToast(`Milestone updated to ${nextStatus}!`, 'success');
+        });
       }
     });
   };
@@ -93,18 +98,20 @@ const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) =
       confirmText: 'Delete Milestone',
       cancelText: 'Cancel',
       variant: 'danger',
-      onConfirm: () => {
+      onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
-        const nextMilestones = milestones.filter(m => m.id !== id);
-        setMilestones(nextMilestones);
-        if (selectedProject) {
-          selectedProject.milestones = nextMilestones;
-          setSelectedProject({ ...selectedProject });
-        }
-        if (onUpdateMilestones && selectedProject) {
-          onUpdateMilestones(nextMilestones, selectedProject.id);
-        }
-        showToast('Milestone deleted successfully!', 'success');
+        await withLoading('Deleting milestone...', async () => {
+          const nextMilestones = milestones.filter(m => m.id !== id);
+          setMilestones(nextMilestones);
+          if (selectedProject) {
+            selectedProject.milestones = nextMilestones;
+            setSelectedProject({ ...selectedProject });
+          }
+          if (onUpdateMilestones && selectedProject) {
+            await onUpdateMilestones(nextMilestones, selectedProject.id);
+          }
+          showToast('Milestone deleted successfully!', 'success');
+        });
       }
     });
   };
@@ -160,68 +167,73 @@ const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) =
       confirmText: actionConfirmText,
       cancelText: 'Cancel',
       variant: 'primary',
-      onConfirm: () => {
+      onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
-        
-        let nextMilestones;
-        if (editingMilestone) {
-          const statusVal = formData.status;
-          const progressVal = statusVal === 'Completed' ? 100 : 0;
-          nextMilestones = milestones.map(m =>
-            m.id === editingMilestone.id ? {
-              ...m,
-              name: formData.name,
-              dueDate: formData.dueDate,
-              priority: formData.priority,
-              description: formData.description,
-              progress: progressVal,
-              status: statusVal
-            } : m
-          );
-          showToast('Milestone updated successfully!', 'success');
-        } else {
-          nextMilestones = [
-            ...milestones,
-            {
-              id: `ms-${Date.now()}`,
-              name: formData.name,
-              dueDate: formData.dueDate,
-              priority: formData.priority,
-              description: formData.description,
-              progress: 0,
-              status: 'Pending'
-            }
-          ];
-
-          try {
-            const targetTeam = selectedProject ? selectedProject.teamName : _teamName;
-            if (targetTeam) {
-              addNotification(
-                'New Milestone Declared',
-                `Milestone "${formData.name}" has been declared for your team.`,
-                null,
-                targetTeam,
-                'info'
+        await withLoading(
+          editingMilestone ? 'Updating milestone...' : 'Declaring milestone...',
+          async () => {
+            let nextMilestones;
+            if (editingMilestone) {
+              const statusVal = formData.status;
+              const progressVal = statusVal === 'Completed' ? 100 : 0;
+              nextMilestones = milestones.map(m =>
+                m.id === editingMilestone.id ? {
+                  ...m,
+                  name: formData.name,
+                  dueDate: formData.dueDate,
+                  priority: formData.priority,
+                  description: formData.description,
+                  progress: progressVal,
+                  status: statusVal
+                } : m
               );
+              showToast('Milestone updated successfully!', 'success');
+            } else {
+              nextMilestones = [
+                ...milestones,
+                {
+                  id: `ms-${Date.now()}`,
+                  name: formData.name,
+                  dueDate: formData.dueDate,
+                  priority: formData.priority,
+                  description: formData.description,
+                  progress: 0,
+                  status: 'Pending'
+                }
+              ];
+
+              try {
+                const targetTeam = selectedProject ? selectedProject.teamName : _teamName;
+                if (targetTeam) {
+                  await addNotification(
+                    'New Milestone Declared',
+                    `Milestone "${formData.name}" has been declared for your team.`,
+                    null,
+                    targetTeam,
+                    'info'
+                  );
+                }
+              } catch (err) {
+                console.error('Failed to dispatch milestone notification:', err);
+              }
+
+              showToast('Milestone declared successfully!', 'success');
             }
-          } catch (err) {
-            console.error('Failed to dispatch milestone notification:', err);
-          }
 
-          showToast('Milestone declared successfully!', 'success');
-        }
-
-        setMilestones(nextMilestones);
-        if (selectedProject) {
-          selectedProject.milestones = nextMilestones;
-          setSelectedProject({ ...selectedProject });
-        }
-        if (onUpdateMilestones && selectedProject) {
-          onUpdateMilestones(nextMilestones, selectedProject.id);
-        }
-        setModalOpen(false);
-        setEditingMilestone(null);
-        setFormData({ name: '', description: '', dueDate: '', priority: 'High', progress: 0, status: 'Pending' });
+            setMilestones(nextMilestones);
+            if (selectedProject) {
+              selectedProject.milestones = nextMilestones;
+              setSelectedProject({ ...selectedProject });
+            }
+            if (onUpdateMilestones && selectedProject) {
+              await onUpdateMilestones(nextMilestones, selectedProject.id);
+            }
+            setModalOpen(false);
+            setEditingMilestone(null);
+            setFormData({ name: '', description: '', dueDate: '', priority: 'High', progress: 0, status: 'Pending' });
+          },
+          'Saving milestone changes to your project...'
+        );
       }
     });
   };
@@ -409,10 +421,10 @@ const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) =
       </div>
 
       {/* Declare Milestone Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <>
-          <div onClick={() => setModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300" />
-          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-50 text-left animate-scale-up custom-scrollbar">
+          <div onClick={() => setModalOpen(false)} className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300" />
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-left animate-scale-up custom-scrollbar">
             
             <div className="flex items-center justify-between pb-3.5 border-b border-brand-border mb-5">
               <h3 className="text-sm font-extrabold uppercase tracking-widest text-brand-text">
@@ -515,7 +527,8 @@ const Milestones = ({ project, _teamName, projects = [], onUpdateMilestones }) =
 
             </form>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Global Confirm Modal */}

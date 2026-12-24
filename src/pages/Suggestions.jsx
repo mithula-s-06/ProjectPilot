@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { FiSend, FiMessageSquare, FiUsers, FiUser, FiCalendar, FiCheckCircle, FiTrash2 } from 'react-icons/fi';
 import { api, addNotification } from '../utils/api';
 
@@ -315,15 +316,18 @@ const Suggestions = () => {
     <div className="space-y-6 w-full text-left max-w-4xl pb-12 animate-fade-in">
       
       {/* Toast Alert */}
-      {toast && (
-        <div className={`fixed top-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl border text-sm font-semibold shadow-lg transition-all duration-300 ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' 
-            : 'bg-rose-500/10 text-rose-500 border-rose-500/20'
-        }`}>
-          <FiCheckCircle className="w-4 h-4" />
+      {toast && createPortal(
+        <div
+          className={`fixed bottom-6 right-6 z-[9999] flex items-center gap-2.5 px-4 py-3 rounded-xl border bg-brand-card text-sm font-semibold shadow-2xl transition-all duration-300 animate-slide-up ${
+            toast.type === 'success'
+              ? 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+              : 'text-rose-600 dark:text-rose-400 border-rose-500/30'
+          }`}
+        >
+          <FiCheckCircle className="w-4 h-4 flex-shrink-0" />
           <span>{toast.message}</span>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Header Title */}

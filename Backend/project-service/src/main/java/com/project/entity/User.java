@@ -27,9 +27,10 @@ public class User {
     private String resumeUrl;
     private java.util.List<String> skills;
 
-    private Boolean feedbackNotifications = true;
-    private Boolean reportDueAlerts = true;
-    private Boolean riskAlerts = true;
+    private Boolean feedbackNotifications;
+    private Boolean reportDueAlerts;
+    private Boolean riskAlerts;
+    private String themePreference;
 
     public User() {
     }
@@ -66,4 +67,6 @@ public class User {
     public void setReportDueAlerts(Boolean reportDueAlerts) { this.reportDueAlerts = reportDueAlerts; }
     public Boolean getRiskAlerts() { return riskAlerts; }
     public void setRiskAlerts(Boolean riskAlerts) { this.riskAlerts = riskAlerts; }
+    public String getThemePreference() { return themePreference; }
+    public void setThemePreference(String themePreference) { this.themePreference = themePreference; }
 }

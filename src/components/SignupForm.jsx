@@ -2,10 +2,14 @@ import React, { useState } from 'react';
 import { FiUser, FiMail, FiLock, FiEye, FiEyeOff, FiChevronDown, FiAlertCircle, FiBookOpen, FiGrid, FiX, FiCheck } from 'react-icons/fi';
 import PasswordRequirements from './PasswordRequirements';
 import { usePage } from '../hooks/usePage';
+import { useLoading } from '../hooks/useLoading';
+import { LoadingSpinner } from './LoadingOverlay';
 import { api, addNotification, cleanAndDeduplicateSkills } from '../utils/api';
 
 const SignupForm = ({ showTerms, setShowTerms }) => {
   const { navigateTo } = usePage();
+  const { withLoading } = useLoading();
+  const [isSubmitting, setIsSubmitting] = useState(false);
   // Input fields state
   const [formData, setFormData] = useState({
     fullName: '',
@@ -236,70 +240,75 @@ const SignupForm = ({ showTerms, setShowTerms }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (validateForm()) {
+      setIsSubmitting(true);
       try {
-        const dept = formData.department === 'Other' ? formData.otherDepartment : formData.department;
-        
-        await api.register(
-          formData.fullName,
-          formData.email,
-          formData.password,
-          formData.role,
-          dept,
-          formData.collegeName,
-          (formData.role === 'Student' || formData.role === 'Team Leader') ? String(formData.yearOfStudy) : '',
-          (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeId : '',
-          (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeName : '',
-          (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeUrl : '',
-          (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.skills : []
-        );
-
-        // Send signup notification to admin
-        try {
-          await addNotification(
-            'New User Registration',
-            `A new user "${formData.fullName}" (${formData.email}) has registered as a "${formData.role}".`,
-            'admin@pp.edu',
-            null,
-            'info'
+        await withLoading('Creating your account...', async () => {
+          const dept = formData.department === 'Other' ? formData.otherDepartment : formData.department;
+          
+          await api.register(
+            formData.fullName,
+            formData.email,
+            formData.password,
+            formData.role,
+            dept,
+            formData.collegeName,
+            (formData.role === 'Student' || formData.role === 'Team Leader') ? String(formData.yearOfStudy) : '',
+            (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeId : '',
+            (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeName : '',
+            (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.resumeUrl : '',
+            (formData.role === 'Student' || formData.role === 'Team Leader') ? formData.skills : []
           );
-        } catch (notifErr) {
-          console.warn('Failed to send admin signup notification:', notifErr);
-        }
 
-        // Sync users list to local storage
-        try {
-          const users = await api.listUsers();
-          const mappedUsers = (users || []).map(u => ({
-            id: u.id,
-            fullName: u.name,
-            email: u.email,
-            role: u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR' ? 'System Administrator' : u.role === 'TEAM_LEADER' ? 'Team Leader' : u.role === 'MENTOR' ? 'Mentor' : 'Student',
-            collegeName: u.collegeName || formData.collegeName,
-            department: u.department || dept,
-            status: 'Active',
-            team: u.team || 'Not Assigned',
-            yearOfStudy: u.yearOfStudy || '',
-            resumeId: u.resumeId || '',
-            resumeName: u.resumeName || '',
-            resumeUrl: u.resumeUrl || '',
-            skills: u.skills || []
-          }));
-          localStorage.setItem('registeredUsers', JSON.stringify(mappedUsers));
-        } catch (err) {
-          console.warn('Syncing users failed:', err);
-        }
+          // Send signup notification to admin
+          try {
+            await addNotification(
+              'New User Registration',
+              `A new user "${formData.fullName}" (${formData.email}) has registered as a "${formData.role}".`,
+              'admin@pp.edu',
+              null,
+              'info'
+            );
+          } catch (notifErr) {
+            console.warn('Failed to send admin signup notification:', notifErr);
+          }
 
-        if (formData.role === 'Student') {
-          navigateTo('student');
-        } else if (formData.role === 'Team Leader') {
-          navigateTo('team-leader');
-        } else if (formData.role === 'Mentor') {
-          navigateTo('mentor');
-        } else {
-          navigateTo('landing');
-        }
+          // Sync users list to local storage
+          try {
+            const users = await api.listUsers();
+            const mappedUsers = (users || []).map(u => ({
+              id: u.id,
+              fullName: u.name,
+              email: u.email,
+              role: u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR' ? 'System Administrator' : u.role === 'TEAM_LEADER' ? 'Team Leader' : u.role === 'MENTOR' ? 'Mentor' : 'Student',
+              collegeName: u.collegeName || formData.collegeName,
+              department: u.department || dept,
+              status: 'Active',
+              team: u.team || 'Not Assigned',
+              yearOfStudy: u.yearOfStudy || '',
+              resumeId: u.resumeId || '',
+              resumeName: u.resumeName || '',
+              resumeUrl: u.resumeUrl || '',
+              skills: u.skills || []
+            }));
+            localStorage.setItem('registeredUsers', JSON.stringify(mappedUsers));
+          } catch (err) {
+            console.warn('Syncing users failed:', err);
+          }
+
+          if (formData.role === 'Student') {
+            navigateTo('student');
+          } else if (formData.role === 'Team Leader') {
+            navigateTo('team-leader');
+          } else if (formData.role === 'Mentor') {
+            navigateTo('mentor');
+          } else {
+            navigateTo('landing');
+          }
+        }, 'Setting up your profile and initializing your workspace...');
       } catch (err) {
         setErrors(prev => ({ ...prev, global: err.message || 'Registration failed. Please try again.' }));
+      } finally {
+        setIsSubmitting(false);
       }
     }
   };
@@ -488,7 +497,7 @@ const SignupForm = ({ showTerms, setShowTerms }) => {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 text-left">
+    <form noValidate onSubmit={handleSubmit} className="space-y-5 text-left">
       
       {/* Global errors */}
       {errors.global && (
@@ -883,15 +892,24 @@ const SignupForm = ({ showTerms, setShowTerms }) => {
         {/* Create Account Button */}
         <button
           type="submit"
-          className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer"
+          disabled={isSubmitting || isUploading}
+          className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
-          Create Account
+          {isSubmitting ? (
+            <>
+              <LoadingSpinner className="w-4 h-4" />
+              <span>Creating Account...</span>
+            </>
+          ) : (
+            <span>Create Account</span>
+          )}
         </button>
         {/* Reset Button */}
         <button
           type="button"
           onClick={handleReset}
-          className="w-full sm:w-auto px-6 py-3.5 rounded-xl border border-brand-border bg-transparent text-brand-text hover:bg-slate-200/50 dark:hover:bg-slate-800/50 hover:border-primary/50 font-bold text-sm transition-all duration-300 text-center cursor-pointer"
+          disabled={isSubmitting}
+          className="w-full sm:w-auto px-6 py-3.5 rounded-xl border border-brand-border bg-transparent text-brand-text hover:bg-slate-200/50 dark:hover:bg-slate-800/50 hover:border-primary/50 font-bold text-sm transition-all duration-300 text-center cursor-pointer disabled:opacity-50"
         >
           Reset
         </button>

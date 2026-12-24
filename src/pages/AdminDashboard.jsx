@@ -3,6 +3,7 @@ import {
   FiArrowLeft, FiMail, FiShield, FiAward, FiX 
 } from 'react-icons/fi';
 import { usePage } from '../hooks/usePage';
+import { useLoading } from '../hooks/useLoading';
 import { api, addNotification } from '../utils/api';
 import AdminNavbar from '../components/AdminNavbar';
 import Sidebar from '../components/Sidebar';
@@ -23,6 +24,7 @@ import NotificationsPage from './NotificationsPage';
 
 const AdminDashboard = () => {
   const { navigateTo } = usePage();
+  const { withLoading } = useLoading();
 
   // Active sub-page tab state ('dashboard', 'teams', 'users', 'settings', 'profile', 'team-details', 'notifications')
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -469,231 +471,232 @@ const AdminDashboard = () => {
   // Callback to perform mentor assignment
   const handleAssignMentor = async (mentorName) => {
     if (!assigningTeam) return;
+    const teamToUpdate = assigningTeam;
+    setAssigningTeam(null);
 
-    // Fetch all database teams to ensure we have the correct team metadata
-    let databaseTeams = [];
-    try {
-      databaseTeams = await api.listTeams() || [];
-    } catch (e) {
-      console.warn('Failed to fetch teams before assignment:', e);
-    }
-    const matchedDbTeam = databaseTeams.find(dt => dt.id === assigningTeam.id || (dt.name && dt.name.toLowerCase() === assigningTeam.name.toLowerCase()));
-
-    const targetTeamId = matchedDbTeam ? matchedDbTeam.id : assigningTeam.id;
-    const teamPayload = {
-      id: targetTeamId,
-      name: assigningTeam.name,
-      projectId: assigningTeam.projectId || (matchedDbTeam ? matchedDbTeam.projectId : ''),
-      projectName: assigningTeam.projectName || (matchedDbTeam ? matchedDbTeam.projectName : ''),
-      mentorName: mentorName,
-      health: assigningTeam.health || 100,
-      leaderName: assigningTeam.leaderName || 'Not Assigned',
-      membersCount: assigningTeam.membersCount || 0,
-      status: assigningTeam.health >= 95 ? 'Excellent' : assigningTeam.health >= 80 ? 'Very Good' : 'Good',
-      rank: assigningTeam.rank || 1
-    };
-
-    // Update the team state with the mentor and status
-    const updatedTeam = { 
-      ...assigningTeam, 
-      id: targetTeamId,
-      mentor: mentorName,
-      projectId: teamPayload.projectId,
-      projectName: teamPayload.projectName,
-      status: teamPayload.status
-    };
-
-    try {
-      // 1. Sync updated team to backend database
-      await api.updateTeam(targetTeamId, teamPayload);
-
-      // Update state
-      setTeams(prev => prev.map(t => t.id === assigningTeam.id ? updatedTeam : t));
-
-      // 2. Find and update the associated project on the backend
-      const storedProj = localStorage.getItem('projects');
-      if (storedProj) {
-        const allProj = JSON.parse(storedProj);
-        const updatedProj = allProj.map(p => {
-          const tName = (assigningTeam.name || '').trim().toLowerCase();
-          const pTeamName = (p.teamName || '').trim().toLowerCase();
-          
-          if ((pTeamName && pTeamName === tName) || 
-              (p.name && p.name.toLowerCase().includes(tName)) ||
-              (assigningTeam.name === 'Team Alpha' && (p.name.includes('Attendance') || p.name.includes('Alpha'))) ||
-              (assigningTeam.name === 'Team Beta' && (p.name.includes('Health') || p.name.includes('Beta'))) ||
-              (assigningTeam.name === 'Team Gamma' && (p.name.includes('Plagiarism') || p.name.includes('Gamma'))) ||
-              (assigningTeam.name === 'Team Delta' && (p.name.includes('Irrigation') || p.name.includes('Delta'))) ||
-              (assigningTeam.name === 'Team Omega' && (p.name.includes('Voting') || p.name.includes('Blockchain') || p.name.includes('Omega')))) {
-            return { ...p, mentor: mentorName };
-          }
-          return p;
-        });
-
-        localStorage.setItem('projects', JSON.stringify(updatedProj));
-        
-        // Save the updated projects to database
-        for (const p of updatedProj) {
-          const tName = (assigningTeam.name || '').trim().toLowerCase();
-          const pTeamName = (p.teamName || '').trim().toLowerCase();
-          if ((pTeamName && pTeamName === tName) || 
-              (p.name && p.name.toLowerCase().includes(tName)) ||
-              (assigningTeam.name === 'Team Alpha' && (p.name.includes('Attendance') || p.name.includes('Alpha'))) ||
-              (assigningTeam.name === 'Team Beta' && (p.name.includes('Health') || p.name.includes('Beta'))) ||
-              (assigningTeam.name === 'Team Gamma' && (p.name.includes('Plagiarism') || p.name.includes('Gamma'))) ||
-              (assigningTeam.name === 'Team Delta' && (p.name.includes('Irrigation') || p.name.includes('Delta'))) ||
-              (assigningTeam.name === 'Team Omega' && (p.name.includes('Voting') || p.name.includes('Blockchain') || p.name.includes('Omega')))) {
-            await api.updateProject(p.id, p);
-          }
-        }
-      }
-
-      // Notify the new mentor and migrate historical notifications from the old mentor to the new mentor
+    await withLoading('Assigning mentor & updating team...', async () => {
+      // Fetch all database teams to ensure we have the correct team metadata
+      let databaseTeams = [];
       try {
-        const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        const mentorUser = registeredUsers.find(u => 
-          (u.role === 'Mentor' || u.role === 'MENTOR') && 
-          (u.fullName?.trim().toLowerCase() === mentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === mentorName.trim().toLowerCase())
-        );
-        const mentorEmail = mentorUser ? mentorUser.email : null;
+        databaseTeams = await api.listTeams() || [];
+      } catch (e) {
+        console.warn('Failed to fetch teams before assignment:', e);
+      }
+      const matchedDbTeam = databaseTeams.find(dt => dt.id === teamToUpdate.id || (dt.name && dt.name.toLowerCase() === teamToUpdate.name.toLowerCase()));
 
-        if (mentorEmail) {
-          // Update mentor record in backend database and local registeredUsers memory
-          if (mentorUser) {
-            const mentorNameLower = mentorName.trim().toLowerCase();
-            const mentorAssignedTeams = updatedProj
-              .filter(p => p.mentor && p.mentor.toLowerCase().trim() === mentorNameLower)
-              .map(p => p.teamName)
-              .filter(t => t && t !== 'Not Assigned');
-            const uniqueTeams = [...new Set(mentorAssignedTeams)];
-            const newTeamsString = uniqueTeams.length > 0 ? uniqueTeams.join(', ') : 'Not Assigned';
+      const targetTeamId = matchedDbTeam ? matchedDbTeam.id : teamToUpdate.id;
+      const teamPayload = {
+        id: targetTeamId,
+        name: teamToUpdate.name,
+        projectId: teamToUpdate.projectId || (matchedDbTeam ? matchedDbTeam.projectId : ''),
+        projectName: teamToUpdate.projectName || (matchedDbTeam ? matchedDbTeam.projectName : ''),
+        mentorName: mentorName,
+        health: teamToUpdate.health || 100,
+        leaderName: teamToUpdate.leaderName || 'Not Assigned',
+        membersCount: teamToUpdate.membersCount || 0,
+        status: teamToUpdate.health >= 95 ? 'Excellent' : teamToUpdate.health >= 80 ? 'Very Good' : 'Good',
+        rank: teamToUpdate.rank || 1
+      };
 
-            try {
-              await api.updateUserProfile(mentorUser.id, {
-                name: mentorUser.fullName || mentorUser.name,
-                email: mentorUser.email,
-                role: 'MENTOR',
-                department: mentorUser.department || 'Computer Science & Engineering',
-                team: newTeamsString,
-                collegeName: mentorUser.collegeName || ''
-              });
+      // Update the team state with the mentor and status
+      const updatedTeam = { 
+        ...teamToUpdate, 
+        id: targetTeamId,
+        mentor: mentorName,
+        projectId: teamPayload.projectId,
+        projectName: teamPayload.projectName,
+        status: teamPayload.status
+      };
 
-              mentorUser.team = newTeamsString;
-              localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
-            } catch (dbUserErr) {
-              console.warn('Failed to update mentor user document on assignment:', dbUserErr);
+      try {
+        // 1. Sync updated team to backend database
+        await api.updateTeam(targetTeamId, teamPayload);
+
+        // Update state
+        setTeams(prev => prev.map(t => t.id === teamToUpdate.id ? updatedTeam : t));
+
+        // 2. Find and update the associated project on the backend
+        const storedProj = localStorage.getItem('projects');
+        if (storedProj) {
+          const allProj = JSON.parse(storedProj);
+          const updatedProj = allProj.map(p => {
+            const tName = (teamToUpdate.name || '').trim().toLowerCase();
+            const pTeamName = (p.teamName || '').trim().toLowerCase();
+            
+            if ((pTeamName && pTeamName === tName) || 
+                (p.name && p.name.toLowerCase().includes(tName)) ||
+                (teamToUpdate.name === 'Team Alpha' && (p.name.includes('Attendance') || p.name.includes('Alpha'))) ||
+                (teamToUpdate.name === 'Team Beta' && (p.name.includes('Health') || p.name.includes('Beta'))) ||
+                (teamToUpdate.name === 'Team Gamma' && (p.name.includes('Plagiarism') || p.name.includes('Gamma'))) ||
+                (teamToUpdate.name === 'Team Delta' && (p.name.includes('Irrigation') || p.name.includes('Delta'))) ||
+                (teamToUpdate.name === 'Team Omega' && (p.name.includes('Voting') || p.name.includes('Blockchain') || p.name.includes('Omega')))) {
+              return { ...p, mentor: mentorName };
+            }
+            return p;
+          });
+
+          localStorage.setItem('projects', JSON.stringify(updatedProj));
+          
+          // Save the updated projects to database
+          for (const p of updatedProj) {
+            const tName = (teamToUpdate.name || '').trim().toLowerCase();
+            const pTeamName = (p.teamName || '').trim().toLowerCase();
+            if ((pTeamName && pTeamName === tName) || 
+                (p.name && p.name.toLowerCase().includes(tName)) ||
+                (teamToUpdate.name === 'Team Alpha' && (p.name.includes('Attendance') || p.name.includes('Alpha'))) ||
+                (teamToUpdate.name === 'Team Beta' && (p.name.includes('Health') || p.name.includes('Beta'))) ||
+                (teamToUpdate.name === 'Team Gamma' && (p.name.includes('Plagiarism') || p.name.includes('Gamma'))) ||
+                (teamToUpdate.name === 'Team Delta' && (p.name.includes('Irrigation') || p.name.includes('Delta'))) ||
+                (teamToUpdate.name === 'Team Omega' && (p.name.includes('Voting') || p.name.includes('Blockchain') || p.name.includes('Omega')))) {
+              await api.updateProject(p.id, p);
             }
           }
+        }
 
-          // 1. Notify the new mentor about the new assignment
-          await addNotification(
-            'New Team Assigned',
-            `You have been successfully assigned as the mentor for team "${assigningTeam.name}" under project "${assigningTeam.projectName || assigningTeam.project || assigningTeam.name}".`,
-            mentorEmail,
-            assigningTeam.name,
-            'success'
+        // Notify the new mentor and migrate historical notifications from the old mentor to the new mentor
+        try {
+          const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+          const mentorUser = registeredUsers.find(u => 
+            (u.role === 'Mentor' || u.role === 'MENTOR') && 
+            (u.fullName?.trim().toLowerCase() === mentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === mentorName.trim().toLowerCase())
           );
+          const mentorEmail = mentorUser ? mentorUser.email : null;
 
-          // 2. Migrate historical notifications from the old mentor to the new mentor
-          const oldMentorName = assigningTeam.mentor;
-          if (oldMentorName && oldMentorName !== 'Not Assigned') {
-            const oldMentorUser = registeredUsers.find(u => 
-              (u.role === 'Mentor' || u.role === 'MENTOR') && 
-              (u.fullName?.trim().toLowerCase() === oldMentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === oldMentorName.trim().toLowerCase())
+          if (mentorEmail) {
+            // Update mentor record in backend database and local registeredUsers memory
+            if (mentorUser) {
+              const mentorNameLower = mentorName.trim().toLowerCase();
+              const mentorAssignedTeams = updatedProj
+                .filter(p => p.mentor && p.mentor.toLowerCase().trim() === mentorNameLower)
+                .map(p => p.teamName)
+                .filter(t => t && t !== 'Not Assigned');
+              const uniqueTeams = [...new Set(mentorAssignedTeams)];
+              const newTeamsString = uniqueTeams.length > 0 ? uniqueTeams.join(', ') : 'Not Assigned';
+
+              try {
+                await api.updateUserProfile(mentorUser.id, {
+                  name: mentorUser.fullName || mentorUser.name,
+                  email: mentorUser.email,
+                  role: 'MENTOR',
+                  department: mentorUser.department || 'Computer Science & Engineering',
+                  team: newTeamsString,
+                  collegeName: mentorUser.collegeName || ''
+                });
+
+                mentorUser.team = newTeamsString;
+                localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
+              } catch (dbUserErr) {
+                console.warn('Failed to update mentor user document on assignment:', dbUserErr);
+              }
+            }
+
+            // 1. Notify the new mentor about the new assignment
+            await addNotification(
+              'New Team Assigned',
+              `You have been successfully assigned as the mentor for team "${teamToUpdate.name}" under project "${teamToUpdate.projectName || teamToUpdate.project || teamToUpdate.name}".`,
+              mentorEmail,
+              teamToUpdate.name,
+              'success'
             );
-            const oldMentorEmail = oldMentorUser ? oldMentorUser.email : null;
 
-            if (oldMentorEmail && oldMentorEmail.toLowerCase() !== mentorEmail.toLowerCase()) {
-              const liveNotifs = await api.listNotifications() || [];
-              for (const n of liveNotifs) {
-                if (n.targetTeam && n.targetTeam.toLowerCase() === assigningTeam.name.toLowerCase()) {
-                  if (n.targetEmail && n.targetEmail.toLowerCase() === oldMentorEmail.toLowerCase()) {
-                    n.targetEmail = mentorEmail;
-                    await api.createNotification(n);
+            // 2. Migrate historical notifications from the old mentor to the new mentor
+            const oldMentorName = teamToUpdate.mentor;
+            if (oldMentorName && oldMentorName !== 'Not Assigned') {
+              const oldMentorUser = registeredUsers.find(u => 
+                (u.role === 'Mentor' || u.role === 'MENTOR') && 
+                (u.fullName?.trim().toLowerCase() === oldMentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === oldMentorName.trim().toLowerCase())
+              );
+              const oldMentorEmail = oldMentorUser ? oldMentorUser.email : null;
+
+              if (oldMentorEmail && oldMentorEmail.toLowerCase() !== mentorEmail.toLowerCase()) {
+                const liveNotifs = await api.listNotifications() || [];
+                for (const n of liveNotifs) {
+                  if (n.targetTeam && n.targetTeam.toLowerCase() === teamToUpdate.name.toLowerCase()) {
+                    if (n.targetEmail && n.targetEmail.toLowerCase() === oldMentorEmail.toLowerCase()) {
+                      n.targetEmail = mentorEmail;
+                      await api.createNotification(n);
+                    }
                   }
                 }
               }
             }
           }
+        } catch (err) {
+          console.warn('Failed to notify new mentor or migrate historical notifications:', err);
         }
-      } catch (err) {
-        console.warn('Failed to notify new mentor or migrate historical notifications:', err);
-      }
 
-      // Increment mentor workload
-      const updatedMentors = mentors.map((mentor) => {
-        if (mentor.name === mentorName) {
-          return { ...mentor, currentTeamsAssigned: mentor.currentTeamsAssigned + 1 };
-        }
-        return mentor;
-      });
-      setMentors(updatedMentors);
+        // Increment mentor workload
+        const updatedMentors = mentors.map((mentor) => {
+          if (mentor.name === mentorName) {
+            return { ...mentor, currentTeamsAssigned: mentor.currentTeamsAssigned + 1 };
+          }
+          return mentor;
+        });
+        setMentors(updatedMentors);
 
-      // Prepend a new notification
-      const newNotif = {
-        id: `notif-${Date.now()}`,
-        type: 'success',
-        title: 'Mentor Allocated',
-        message: `${mentorName} was successfully assigned to ${assigningTeam.name}.`,
-        time: 'Just now',
-      };
-      setNotifications([newNotif, ...notifications]);
+        // Prepend a new notification
+        const newNotif = {
+          id: `notif-${Date.now()}`,
+          type: 'success',
+          title: 'Mentor Allocated',
+          message: `${mentorName} was successfully assigned to ${teamToUpdate.name}.`,
+          time: 'Just now',
+        };
+        setNotifications([newNotif, ...notifications]);
 
-      // Send mentor allocation notification to database/admin
-      try {
-        await addNotification(
-          'Mentor Assigned',
-          `Mentor "${mentorName}" was successfully assigned to team "${assigningTeam.name}".`,
-          'admin@pp.edu',
-          assigningTeam.name,
-          'success'
-        );
-
-        // Find mentor email and notify mentor
-        const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        const mentorUser = registeredUsers.find(u => 
-          (u.role === 'Mentor' || u.role === 'MENTOR') && 
-          (u.fullName?.trim().toLowerCase() === mentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === mentorName.trim().toLowerCase())
-        );
-        if (mentorUser && mentorUser.email) {
+        // Send mentor allocation notification to database/admin
+        try {
           await addNotification(
-            'New Team Assigned',
-            `You have been assigned as academic mentor to team "${assigningTeam.name}".`,
-            mentorUser.email,
-            assigningTeam.name,
+            'Mentor Assigned',
+            `Mentor "${mentorName}" was successfully assigned to team "${teamToUpdate.name}".`,
+            'admin@pp.edu',
+            teamToUpdate.name,
             'success'
           );
+
+          // Find mentor email and notify mentor
+          const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+          const mentorUser = registeredUsers.find(u => 
+            (u.role === 'Mentor' || u.role === 'MENTOR') && 
+            (u.fullName?.trim().toLowerCase() === mentorName.trim().toLowerCase() || u.name?.trim().toLowerCase() === mentorName.trim().toLowerCase())
+          );
+          if (mentorUser && mentorUser.email) {
+            await addNotification(
+              'New Team Assigned',
+              `You have been assigned as academic mentor to team "${teamToUpdate.name}".`,
+              mentorUser.email,
+              teamToUpdate.name,
+              'success'
+            );
+          }
+
+          // Notify team
+          await addNotification(
+            'Mentor Assigned',
+            `Academic mentor "${mentorName}" has been assigned to your team.`,
+            null,
+            teamToUpdate.name,
+            'info'
+          );
+        } catch (notifErr) {
+          console.warn('Failed to send mentor assignment notifications:', notifErr);
         }
 
-        // Notify team
-        await addNotification(
-          'Mentor Assigned',
-          `Academic mentor "${mentorName}" has been assigned to your team.`,
-          null,
-          assigningTeam.name,
-          'info'
-        );
-      } catch (notifErr) {
-        console.warn('Failed to send mentor assignment notifications:', notifErr);
+        // Show neat in-page toast notification
+        setToast({
+          message: `${mentorName} was successfully assigned to ${teamToUpdate.name}.`,
+          type: 'success'
+        });
+        setTimeout(() => {
+          setToast(prev => (prev && prev.message.includes(mentorName) ? null : prev));
+        }, 4000);
+
+      } catch (err) {
+        console.error('Failed to assign mentor:', err);
+        setToast({ message: 'Failed to assign mentor on backend.', type: 'error' });
+        setTimeout(() => setToast(null), 3000);
       }
-
-      // Show neat in-page toast notification
-      setToast({
-        message: `${mentorName} was successfully assigned to ${assigningTeam.name}.`,
-        type: 'success'
-      });
-      setTimeout(() => {
-        setToast(prev => (prev && prev.message.includes(mentorName) ? null : prev));
-      }, 4000);
-
-    } catch (err) {
-      console.error('Failed to assign mentor:', err);
-      setToast({ message: 'Failed to assign mentor on backend.', type: 'error' });
-      setTimeout(() => setToast(null), 3000);
-    } finally {
-      // Close Modal
-      setAssigningTeam(null);
-    }
+    }, 'Updating team mentor and notifying members...');
   };
 
   // Delete team callback
@@ -989,7 +992,7 @@ const AdminDashboard = () => {
       />
 
       {/* 2. Content Layout split wrapper */}
-      <div className="flex flex-grow relative w-full overflow-hidden">
+      <div className="flex flex-1 min-h-0 relative w-full overflow-hidden">
         
         {/* DESKTOP STICKY SIDEBAR */}
         <Sidebar
@@ -1006,7 +1009,7 @@ const AdminDashboard = () => {
             {/* Backdrop overlay */}
             <div 
               onClick={() => setMobileSidebarOpen(false)}
-              className="md:hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity duration-300"
+              className="md:hidden fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-sm z-40 transition-opacity duration-300"
             />
             {/* Sliding Drawer */}
             <aside className="md:hidden fixed inset-y-0 left-0 w-64 bg-brand-card border-r border-brand-border p-5 z-50 flex flex-col justify-between shadow-2xl animate-slide-right">
@@ -1063,8 +1066,8 @@ const AdminDashboard = () => {
         )}
 
         {/* 3. MAIN INDEPENDENT CONTENT AREA */}
-        <main className="flex-grow p-6 md:p-8 lg:p-10 max-w-7xl mx-auto w-full h-[calc(100vh-76px)] overflow-y-auto flex flex-col justify-between">
-          <div className="w-full flex-grow">
+        <main className="flex-1 min-w-0 p-6 md:p-8 lg:p-10 w-full h-full overflow-y-auto flex flex-col justify-between">
+          <div className="max-w-7xl mx-auto w-full flex-grow">
             {renderActiveTabContent()}
           </div>
           {/* Footer */}
@@ -1094,7 +1097,7 @@ const AdminDashboard = () => {
         <>
           <div 
             onClick={() => setShowLogoutModal(false)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-slate-200 bg-white shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">
@@ -1138,7 +1141,7 @@ const AdminDashboard = () => {
         <>
           <div 
             onClick={() => setDeleteConfirm(null)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-slate-200 bg-white shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">

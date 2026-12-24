@@ -1,6 +1,7 @@
 import React from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { PageProvider } from './context/PageContext';
+import { LoadingProvider } from './context/LoadingContext';
 import { usePage } from './hooks/usePage';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
@@ -50,6 +51,7 @@ function AppContent() {
 
 import { useEffect } from 'react';
 import { api } from './utils/api';
+import { syncUserPreferencesToLocal } from './utils/preferences';
 
 function App() {
   useEffect(() => {
@@ -78,7 +80,11 @@ function App() {
             resumeId: u.resumeId || '',
             resumeName: u.resumeName || '',
             resumeUrl: u.resumeUrl || '',
-            skills: u.skills || []
+            skills: u.skills || [],
+            themePreference: u.themePreference || 'light',
+            feedbackNotifications: u.feedbackNotifications !== undefined ? u.feedbackNotifications : true,
+            reportDueAlerts: u.reportDueAlerts !== undefined ? u.reportDueAlerts : true,
+            riskAlerts: u.riskAlerts !== undefined ? u.riskAlerts : true
           }));
           localStorage.setItem('registeredUsers', JSON.stringify(mappedUsers));
 
@@ -88,6 +94,7 @@ function App() {
             const currentUser = JSON.parse(storedUser);
             const myUserRecord = mappedUsers.find(u => u.email.toLowerCase() === currentUser.email?.toLowerCase());
             if (myUserRecord) {
+              currentUser.id = myUserRecord.id;
               if (myUserRecord.fullName) currentUser.fullName = myUserRecord.fullName;
               currentUser.team = myUserRecord.team || 'Not Assigned';
               currentUser.collegeName = myUserRecord.collegeName || currentUser.collegeName || '';
@@ -97,7 +104,12 @@ function App() {
               currentUser.resumeName = myUserRecord.resumeName || '';
               currentUser.resumeUrl = myUserRecord.resumeUrl || '';
               currentUser.skills = myUserRecord.skills || [];
+              currentUser.themePreference = myUserRecord.themePreference || 'light';
+              currentUser.feedbackNotifications = myUserRecord.feedbackNotifications;
+              currentUser.reportDueAlerts = myUserRecord.reportDueAlerts;
+              currentUser.riskAlerts = myUserRecord.riskAlerts;
               localStorage.setItem('currentUser', JSON.stringify(currentUser));
+              syncUserPreferencesToLocal(myUserRecord);
             }
           }
         } catch (err) {
@@ -125,9 +137,11 @@ function App() {
 
   return (
     <ThemeProvider>
-      <PageProvider>
-        <AppContent />
-      </PageProvider>
+      <LoadingProvider>
+        <PageProvider>
+          <AppContent />
+        </PageProvider>
+      </LoadingProvider>
     </ThemeProvider>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FiPlus, FiX, FiCheck, FiArrowLeft } from 'react-icons/fi';
 import TeamMemberCard from '../components/TeamMemberCard';
 import { api, addNotification } from '../utils/api';
@@ -521,10 +522,10 @@ const TeamMembers = ({ readOnly = false, projects = [] }) => {
       )}
 
       {/* Add Member Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <>
-          <div onClick={() => setModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300" />
-          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 z-50 text-left animate-scale-up custom-scrollbar">
+          <div onClick={() => setModalOpen(false)} className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300" />
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 z-[10000] text-left animate-scale-up custom-scrollbar">
             
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-5">
               <h3 className="text-sm font-extrabold uppercase tracking-widest text-slate-800">
@@ -606,14 +607,15 @@ const TeamMembers = ({ readOnly = false, projects = [] }) => {
 
             </form>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Edit Member Modal */}
-      {editingMember && (
+      {editingMember && createPortal(
         <>
-          <div onClick={() => setEditingMember(null)} className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300" />
-          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 z-50 text-left animate-scale-up custom-scrollbar">
+          <div onClick={() => setEditingMember(null)} className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300" />
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl p-6 z-[10000] text-left animate-scale-up custom-scrollbar">
             
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-5">
               <h3 className="text-sm font-extrabold uppercase tracking-widest text-slate-800">
@@ -702,7 +704,8 @@ const TeamMembers = ({ readOnly = false, projects = [] }) => {
 
             </form>
           </div>
-        </>
+        </>,
+        document.body
       )}
       
       {/* Global Confirmation Modal */}

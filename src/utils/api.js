@@ -1,4 +1,5 @@
 import { fileStorage } from './fileStorage';
+import { syncUserPreferencesToLocal, normalizeThemeValue } from './preferences';
 
 const AUTH_URL = (import.meta.env?.VITE_AUTH_API_URL || 'http://localhost:8081').replace(/\/+$/, '');
 const PROJECT_URL = (import.meta.env?.VITE_PROJECT_API_URL || 'http://localhost:8082').replace(/\/+$/, '');
@@ -231,12 +232,21 @@ export const api = {
         }
       }
 
+      if (dbProfile) {
+        syncUserPreferencesToLocal(dbProfile);
+      }
+
       const userProfile = {
+        id: dbProfile?.id || data.userId || '',
         fullName: data.name || (mappedRole === 'System Administrator' ? 'Administrator' : email.split('@')[0]),
         email: data.email,
         role: mappedRole,
         collegeName: (dbProfile && dbProfile.collegeName) || collegeName || (mappedRole === 'System Administrator' ? 'ProjectPilot Platform' : ''),
         department: (dbProfile && dbProfile.department) || department || 'Computer Science & Engineering',
+        themePreference: dbProfile?.themePreference ? normalizeThemeValue(dbProfile.themePreference) : 'light',
+        feedbackNotifications: dbProfile?.feedbackNotifications !== undefined ? dbProfile.feedbackNotifications : true,
+        reportDueAlerts: dbProfile?.reportDueAlerts !== undefined ? dbProfile.reportDueAlerts : true,
+        riskAlerts: dbProfile?.riskAlerts !== undefined ? dbProfile.riskAlerts : true,
       };
       
       localStorage.setItem('currentUser', JSON.stringify(userProfile));
@@ -382,7 +392,25 @@ export const api = {
     });
   },
 
+  async updateUserPreferences(id, preferences) {
+    return await request(`${PROJECT_URL}/api/users/${id}/preferences`, {
+      method: 'PUT',
+      body: JSON.stringify(preferences),
+    });
+  },
+
   // Projects CRUD (project-service)
+  async getPlatformSummary() {
+    const response = await fetch(`${PROJECT_URL}/api/projects/platform-summary`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to fetch platform summary: ${response.status}`);
+    }
+    return await response.json();
+  },
+
   async listProjects() {
     const data = await request(`${PROJECT_URL}/api/projects`);
     return (data || []).map(mapProjectToFrontend);

@@ -5,25 +5,25 @@ const About = () => {
   const comparisonList = [
     {
       challenge: 'Teams lose direction between meetings.',
-      solution: 'Continuous AI task recommendations keep momentum.',
+      solution: 'Assigned tasks, milestones, and mentor suggestions keep execution structured.',
       iconChallenge: <FiXCircle className="w-5 h-5 text-rose-500 mr-3 flex-shrink-0" />,
       iconSolution: <FiCheckCircle className="w-5 h-5 text-emerald-400 mr-3 flex-shrink-0" />,
     },
     {
-      challenge: 'Documentation and reports are inconsistent.',
-      solution: 'Automated scans verify layout and content authenticity.',
+      challenge: 'Reports may contain copied or AI-generated content.',
+      solution: 'Automated TF-IDF similarity and AI-text detection flag suspicious submissions.',
       iconChallenge: <FiXCircle className="w-5 h-5 text-rose-500 mr-3 flex-shrink-0" />,
       iconSolution: <FiCheckCircle className="w-5 h-5 text-emerald-400 mr-3 flex-shrink-0" />,
     },
     {
-      challenge: 'Mentors cannot monitor every team daily.',
-      solution: 'Actionable alerts flag struggling projects instantly.',
+      challenge: 'Mentors cannot check every team and file manually.',
+      solution: 'Centralized report reviews, file storage, and member metrics speed up evaluation.',
       iconChallenge: <FiXCircle className="w-5 h-5 text-rose-500 mr-3 flex-shrink-0" />,
       iconSolution: <FiCheckCircle className="w-5 h-5 text-emerald-400 mr-3 flex-shrink-0" />,
     },
     {
-      challenge: 'Project risks remain hidden until deadlines.',
-      solution: 'Predictive analytics flag delays weeks in advance.',
+      challenge: 'Missed deadlines go unnoticed until submission day.',
+      solution: 'Automated 3-day deadline reminders and project health tracking surface risks early.',
       iconChallenge: <FiXCircle className="w-5 h-5 text-rose-500 mr-3 flex-shrink-0" />,
       iconSolution: <FiCheckCircle className="w-5 h-5 text-emerald-400 mr-3 flex-shrink-0" />,
     },
@@ -50,7 +50,7 @@ const About = () => {
                 Student projects often fail because teams lose direction, documentation becomes inconsistent, mentors cannot continuously monitor every project, and project risks remain unnoticed until deadlines approach.
               </p>
               <p>
-                ProjectPilot solves these problems using Artificial Intelligence by providing continuous project monitoring, intelligent recommendations, automated analysis, and actionable insights throughout the project lifecycle.
+                ProjectPilot solves these problems by combining role-based project tracking, automated PDF/DOCX report parsing, TF-IDF similarity &amp; AI-content detection, resume skill extraction, and timely deadline alerts across the project lifecycle.
               </p>
             </div>
             

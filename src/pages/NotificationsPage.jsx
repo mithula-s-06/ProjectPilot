@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FiArrowLeft, FiTrash2, FiCheckCircle, FiInfo, FiAlertTriangle, FiAlertOctagon } from 'react-icons/fi';
+import { filterNotificationsByPrefs } from '../utils/preferences';
 
 const getNotificationTimestamp = (notif) => {
   if (!notif) return 0;
@@ -59,31 +61,7 @@ const NotificationsPage = ({ notifications = [], onClearAll, onBack }) => {
     }
   };
 
-  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-  const userEmail = currentUser.email || 'default';
-  const notifPrefs = JSON.parse(localStorage.getItem(`notifPrefs_${userEmail.toLowerCase()}`) || '{}');
-
-  const filteredNotifications = (notifications || []).filter((notif) => {
-    if (!notif) return false;
-    const titleLower = (notif.title || '').toLowerCase();
-    const msgLower = (notif.message || '').toLowerCase();
-
-    // Check feedback notifications
-    if (notifPrefs.feedbackNotifications === false) {
-      if (titleLower.includes('feedback') || titleLower.includes('review') || titleLower.includes('comment') || msgLower.includes('feedback') || msgLower.includes('graded')) {
-        return false;
-      }
-    }
-
-    // Check deadline / report due alerts
-    if (notifPrefs.reportDueAlerts === false) {
-      if (titleLower.includes('reminder') || titleLower.includes('deadline') || titleLower.includes('due') || msgLower.includes('deadline') || msgLower.includes('due')) {
-        return false;
-      }
-    }
-
-    return true;
-  });
+  const filteredNotifications = filterNotificationsByPrefs(notifications);
 
   const sortedNotifications = [...filteredNotifications].sort((a, b) => {
     return getNotificationTimestamp(b) - getNotificationTimestamp(a);
@@ -239,11 +217,11 @@ const NotificationsPage = ({ notifications = [], onClearAll, onBack }) => {
         )}
       </div>
 
-      {deleteConfirm && (
+      {deleteConfirm && createPortal(
         <>
           <div 
             onClick={() => setDeleteConfirm(null)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">
@@ -279,7 +257,8 @@ const NotificationsPage = ({ notifications = [], onClearAll, onBack }) => {
               </div>
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
     </div>

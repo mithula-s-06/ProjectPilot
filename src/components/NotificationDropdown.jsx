@@ -3,6 +3,7 @@ import {
   FiCheckCircle, FiInfo, FiAlertTriangle, 
   FiAlertOctagon, FiArrowRight, FiX 
 } from 'react-icons/fi';
+import { filterNotificationsByPrefs } from '../utils/preferences';
 
 const getNotificationTimestamp = (notif) => {
   if (!notif) return 0;
@@ -32,31 +33,7 @@ const getNotificationTimestamp = (notif) => {
 const NotificationDropdown = ({ isOpen, onClose, notifications, onSeeAll }) => {
   if (!isOpen) return null;
 
-  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-  const userEmail = currentUser.email || 'default';
-  const notifPrefs = JSON.parse(localStorage.getItem(`notifPrefs_${userEmail.toLowerCase()}`) || '{}');
-
-  const filteredNotifications = notifications.filter((notif) => {
-    if (!notif) return false;
-    const titleLower = (notif.title || '').toLowerCase();
-    const msgLower = (notif.message || '').toLowerCase();
-
-    // Check feedback notifications
-    if (notifPrefs.feedbackNotifications === false) {
-      if (titleLower.includes('feedback') || titleLower.includes('review') || titleLower.includes('comment') || msgLower.includes('feedback') || msgLower.includes('graded')) {
-        return false;
-      }
-    }
-
-    // Check deadline / report due alerts
-    if (notifPrefs.reportDueAlerts === false) {
-      if (titleLower.includes('reminder') || titleLower.includes('deadline') || titleLower.includes('due') || msgLower.includes('deadline') || msgLower.includes('due')) {
-        return false;
-      }
-    }
-
-    return true;
-  });
+  const filteredNotifications = filterNotificationsByPrefs(notifications);
 
   const sortedNotifications = [...filteredNotifications].sort((a, b) => {
     return getNotificationTimestamp(b) - getNotificationTimestamp(a);

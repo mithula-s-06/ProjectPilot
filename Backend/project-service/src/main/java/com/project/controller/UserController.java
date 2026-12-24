@@ -100,6 +100,17 @@ public class UserController {
         }
     }
 
+    @PutMapping("/{id}/preferences")
+    public ResponseEntity<?> updateUserPreferences(
+            @PathVariable String id,
+            @RequestBody Map<String, Object> preferences) {
+        User updated = userService.updateUserPreferences(id, preferences);
+        if (updated == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(updated);
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteUser(@PathVariable String id) {

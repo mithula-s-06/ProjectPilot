@@ -64,6 +64,10 @@ public class UserService {
 
     public void addUser(User user) {
         validateUser(user);
+        if (user.getFeedbackNotifications() == null) user.setFeedbackNotifications(true);
+        if (user.getReportDueAlerts() == null) user.setReportDueAlerts(true);
+        if (user.getRiskAlerts() == null) user.setRiskAlerts(true);
+        user.setThemePreference(normalizeTheme(user.getThemePreference()));
         userRepository.save(user);
     }
 
@@ -93,7 +97,56 @@ public class UserService {
 
     public void updateUser(User user) {
         validateUser(user);
+        User existing = user.getId() != null ? userRepository.findById(user.getId()).orElse(null) : null;
+        if (user.getFeedbackNotifications() == null) {
+            user.setFeedbackNotifications(existing != null && existing.getFeedbackNotifications() != null ? existing.getFeedbackNotifications() : true);
+        }
+        if (user.getReportDueAlerts() == null) {
+            user.setReportDueAlerts(existing != null && existing.getReportDueAlerts() != null ? existing.getReportDueAlerts() : true);
+        }
+        if (user.getRiskAlerts() == null) {
+            user.setRiskAlerts(existing != null && existing.getRiskAlerts() != null ? existing.getRiskAlerts() : true);
+        }
+        if (user.getThemePreference() != null) {
+            user.setThemePreference(normalizeTheme(user.getThemePreference()));
+        } else {
+            user.setThemePreference(normalizeTheme(existing != null ? existing.getThemePreference() : null));
+        }
         userRepository.save(user);
+    }
+
+    /**
+     * Updates only theme and notification preferences on an existing user document.
+     */
+    public User updateUserPreferences(String id, java.util.Map<String, Object> preferences) {
+        User existing = userRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return null;
+        }
+        if (preferences != null) {
+            if (preferences.containsKey("themePreference") && preferences.get("themePreference") != null) {
+                existing.setThemePreference(normalizeTheme(String.valueOf(preferences.get("themePreference"))));
+            }
+            if (preferences.containsKey("feedbackNotifications") && preferences.get("feedbackNotifications") instanceof Boolean) {
+                existing.setFeedbackNotifications((Boolean) preferences.get("feedbackNotifications"));
+            }
+            if (preferences.containsKey("reportDueAlerts") && preferences.get("reportDueAlerts") instanceof Boolean) {
+                existing.setReportDueAlerts((Boolean) preferences.get("reportDueAlerts"));
+            }
+            if (preferences.containsKey("riskAlerts") && preferences.get("riskAlerts") instanceof Boolean) {
+                existing.setRiskAlerts((Boolean) preferences.get("riskAlerts"));
+            }
+        }
+        User saved = userRepository.save(existing);
+        populateDynamicTeams(saved);
+        return saved;
+    }
+
+    private String normalizeTheme(String theme) {
+        if (theme != null && "dark".equalsIgnoreCase(theme.trim())) {
+            return "dark";
+        }
+        return "light";
     }
 
     public void deleteUser(String id) {

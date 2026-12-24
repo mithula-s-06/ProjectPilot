@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { FiMail, FiLock, FiEye, FiEyeOff, FiAlertCircle } from 'react-icons/fi';
 import { usePage } from '../hooks/usePage';
+import { useLoading } from '../hooks/useLoading';
+import { LoadingSpinner } from './LoadingOverlay';
 import { api } from '../utils/api';
+import { syncUserPreferencesToLocal } from '../utils/preferences';
 
 const LoginForm = () => {
   const { navigateTo } = usePage();
+  const { withLoading } = useLoading();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     usernameOrEmail: '',
@@ -37,8 +42,12 @@ const LoginForm = () => {
     const inputVal = formData.usernameOrEmail.trim().toLowerCase();
     const passwordVal = formData.password;
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!inputVal) {
       newErrors.usernameOrEmail = 'Email address is required.';
+    } else if (!emailRegex.test(inputVal)) {
+      newErrors.usernameOrEmail = 'Please enter a valid email address.';
     }
 
     if (!passwordVal) {
@@ -50,64 +59,77 @@ const LoginForm = () => {
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      // Authenticate via the backend API!
-      const { user } = await api.login(inputVal, passwordVal);
+      await withLoading('Signing you in...', async () => {
+        // Authenticate via the backend API!
+        const { user } = await api.login(inputVal, passwordVal);
 
-      // On successful login, sync users and projects into local cache
-      try {
-        const projects = await api.listProjects();
-        localStorage.setItem('projects', JSON.stringify(projects || []));
-      } catch (err) {
-        console.warn('Syncing projects failed:', err);
-      }
-
-      try {
-        const users = await api.listUsers();
-        // Map backend users to UI fields (e.g. name to fullName)
-        const mappedUsers = (users || []).map(u => ({
-          id: u.id,
-          fullName: u.name,
-          email: u.email,
-          role: u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR' ? 'System Administrator' : u.role === 'TEAM_LEADER' ? 'Team Leader' : u.role === 'MENTOR' ? 'Mentor' : 'Student',
-          collegeName: u.collegeName || '',
-          department: u.department || 'Computer Science & Engineering',
-          status: 'Active',
-          team: u.team || 'Not Assigned',
-          yearOfStudy: u.yearOfStudy || '',
-          resumeId: u.resumeId || '',
-          resumeName: u.resumeName || '',
-          resumeUrl: u.resumeUrl || '',
-          skills: u.skills || []
-        }));
-        localStorage.setItem('registeredUsers', JSON.stringify(mappedUsers));
-
-        // Sync the logged-in currentUser's details
-        const myUserRecord = mappedUsers.find(u => u.email.toLowerCase() === user.email?.toLowerCase());
-        if (myUserRecord) {
-          user.team = myUserRecord.team || 'Not Assigned';
-          user.collegeName = myUserRecord.collegeName || user.collegeName || '';
-          user.department = myUserRecord.department || user.department || 'Computer Science & Engineering';
-          user.yearOfStudy = myUserRecord.yearOfStudy || '';
-          user.resumeId = myUserRecord.resumeId || '';
-          user.resumeName = myUserRecord.resumeName || '';
-          user.resumeUrl = myUserRecord.resumeUrl || '';
-          user.skills = myUserRecord.skills || [];
-          localStorage.setItem('currentUser', JSON.stringify(user));
+        // On successful login, sync users and projects into local cache
+        try {
+          const projects = await api.listProjects();
+          localStorage.setItem('projects', JSON.stringify(projects || []));
+        } catch (err) {
+          console.warn('Syncing projects failed:', err);
         }
-      } catch (err) {
-        console.warn('Syncing users failed:', err);
-      }
 
-      if (user.role === 'System Administrator') {
-        navigateTo('admin');
-      } else if (user.role === 'Mentor') {
-        navigateTo('mentor');
-      } else if (user.role === 'Team Leader') {
-        navigateTo('team-leader');
-      } else {
-        navigateTo('student');
-      }
+        try {
+          const users = await api.listUsers();
+          // Map backend users to UI fields (e.g. name to fullName)
+          const mappedUsers = (users || []).map(u => ({
+            id: u.id,
+            fullName: u.name,
+            email: u.email,
+            role: u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR' ? 'System Administrator' : u.role === 'TEAM_LEADER' ? 'Team Leader' : u.role === 'MENTOR' ? 'Mentor' : 'Student',
+            collegeName: u.collegeName || '',
+            department: u.department || 'Computer Science & Engineering',
+            status: 'Active',
+            team: u.team || 'Not Assigned',
+            yearOfStudy: u.yearOfStudy || '',
+            resumeId: u.resumeId || '',
+            resumeName: u.resumeName || '',
+            resumeUrl: u.resumeUrl || '',
+            skills: u.skills || [],
+            themePreference: u.themePreference || 'light',
+            feedbackNotifications: u.feedbackNotifications !== undefined ? u.feedbackNotifications : true,
+            reportDueAlerts: u.reportDueAlerts !== undefined ? u.reportDueAlerts : true,
+            riskAlerts: u.riskAlerts !== undefined ? u.riskAlerts : true
+          }));
+          localStorage.setItem('registeredUsers', JSON.stringify(mappedUsers));
+
+          // Sync the logged-in currentUser's details
+          const myUserRecord = mappedUsers.find(u => u.email.toLowerCase() === user.email?.toLowerCase());
+          if (myUserRecord) {
+            user.id = myUserRecord.id;
+            user.team = myUserRecord.team || 'Not Assigned';
+            user.collegeName = myUserRecord.collegeName || user.collegeName || '';
+            user.department = myUserRecord.department || user.department || 'Computer Science & Engineering';
+            user.yearOfStudy = myUserRecord.yearOfStudy || '';
+            user.resumeId = myUserRecord.resumeId || '';
+            user.resumeName = myUserRecord.resumeName || '';
+            user.resumeUrl = myUserRecord.resumeUrl || '';
+            user.skills = myUserRecord.skills || [];
+            user.themePreference = myUserRecord.themePreference || 'light';
+            user.feedbackNotifications = myUserRecord.feedbackNotifications;
+            user.reportDueAlerts = myUserRecord.reportDueAlerts;
+            user.riskAlerts = myUserRecord.riskAlerts;
+            localStorage.setItem('currentUser', JSON.stringify(user));
+            syncUserPreferencesToLocal(myUserRecord);
+          }
+        } catch (err) {
+          console.warn('Syncing users failed:', err);
+        }
+
+        if (user.role === 'System Administrator') {
+          navigateTo('admin');
+        } else if (user.role === 'Mentor') {
+          navigateTo('mentor');
+        } else if (user.role === 'Team Leader') {
+          navigateTo('team-leader');
+        } else {
+          navigateTo('student');
+        }
+      }, 'Verifying your credentials and loading your dashboard...');
     } catch (err) {
       let friendlyMessage = 'Invalid credentials. Please check your username/password.';
       try {
@@ -135,6 +157,8 @@ const LoginForm = () => {
         friendlyMessage = 'Invalid email or password. Please try again.';
       }
       setErrors({ global: friendlyMessage });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -169,8 +193,12 @@ const LoginForm = () => {
     const newPassVal = formData.newPassword;
     const confirmPassVal = formData.confirmPassword;
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!inputVal) {
       newErrors.usernameOrEmail = 'Email address is required.';
+    } else if (!emailRegex.test(inputVal)) {
+      newErrors.usernameOrEmail = 'Please enter a valid email address.';
     }
     if (!newPassVal) {
       newErrors.newPassword = 'New Password is required.';
@@ -229,7 +257,7 @@ const LoginForm = () => {
 
   if (isForgotPasswordMode) {
     return (
-      <form onSubmit={handlePasswordResetSubmit} className="space-y-5 text-left w-full animate-fade-in">
+      <form noValidate onSubmit={handlePasswordResetSubmit} className="space-y-5 text-left w-full animate-fade-in">
         
         {/* Global errors */}
         {errors.global && (
@@ -362,7 +390,7 @@ const LoginForm = () => {
   }
 
   return (
-    <form onSubmit={handleLogin} className="space-y-5 text-left w-full">
+    <form noValidate onSubmit={handleLogin} className="space-y-5 text-left w-full">
       
       {/* Global simulated success / info messages */}
       {successMessage && (
@@ -460,14 +488,23 @@ const LoginForm = () => {
       <div className="flex flex-col sm:flex-row gap-4 pt-2">
         <button
           type="submit"
-          className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer"
+          disabled={isSubmitting}
+          className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
-          Login
+          {isSubmitting ? (
+            <>
+              <LoadingSpinner className="w-4 h-4" />
+              <span>Signing in...</span>
+            </>
+          ) : (
+            <span>Login</span>
+          )}
         </button>
         <button
           type="button"
           onClick={handleReset}
-          className="w-full sm:w-auto px-6 py-3.5 rounded-xl border border-brand-border bg-transparent text-brand-text hover:bg-slate-200/50 dark:hover:bg-slate-800/50 hover:border-primary/50 font-bold text-sm transition-all duration-300 text-center cursor-pointer"
+          disabled={isSubmitting}
+          className="w-full sm:w-auto px-6 py-3.5 rounded-xl border border-brand-border bg-transparent text-brand-text hover:bg-slate-200/50 dark:hover:bg-slate-800/50 hover:border-primary/50 font-bold text-sm transition-all duration-300 text-center cursor-pointer disabled:opacity-50"
         >
           Reset
         </button>

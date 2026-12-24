@@ -143,6 +143,51 @@ async function runTests() {
     recordResult('5. List Users Profile (project-service)', false, err.message);
   }
 
+  // 5b. Update & Verify User Preferences (project-service)
+  if (profileUserId) {
+    try {
+      const prefRes = await fetch(`${PROJECT_URL}/api/users/${profileUserId}/preferences`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          themePreference: 'dark',
+          feedbackNotifications: false,
+          reportDueAlerts: false,
+          riskAlerts: true
+        })
+      });
+      const prefData = await prefRes.json();
+
+      // Ensure updating profile without preference fields preserves saved preferences
+      await fetch(`${PROJECT_URL}/api/users/${profileUserId}`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: testUser.name,
+          email: testUser.email,
+          department: 'Computer Science & Engineering'
+        })
+      });
+
+      const verifyRes = await fetch(`${PROJECT_URL}/api/users/${profileUserId}`, {
+        headers: authHeaders
+      });
+      const verifyData = await verifyRes.json();
+
+      const ok =
+        prefRes.status === 200 &&
+        prefData.themePreference === 'dark' &&
+        verifyData.themePreference === 'dark' &&
+        verifyData.feedbackNotifications === false &&
+        verifyData.reportDueAlerts === false &&
+        verifyData.riskAlerts === true;
+
+      recordResult('5b. Update & Preserve User Preferences (project-service)', ok, `theme=${verifyData.themePreference}`);
+    } catch (err) {
+      recordResult('5b. Update & Preserve User Preferences (project-service)', false, err.message);
+    }
+  }
+
   // 6. Create Project (project-service)
   try {
     const res = await fetch(`${PROJECT_URL}/api/projects`, {

@@ -43,6 +43,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers("/error").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/projects/platform-summary").permitAll()
                     .requestMatchers("/api/files/upload", "/api/files/download/**", "/api/users/extract-skills").permitAll()
                     // Read access: any logged-in user with any project role.
                     .requestMatchers(HttpMethod.GET, "/api/users/**", "/api/projects/**", "/api/teams/**", "/api/notifications/**", "/api/files/**")

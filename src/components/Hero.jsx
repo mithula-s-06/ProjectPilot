@@ -26,12 +26,12 @@ const Hero = () => {
 
         {/* Sub-heading Paragraph 1 */}
         <p className="text-base sm:text-lg md:text-xl text-brand-text-muted font-normal max-w-3xl mx-auto leading-relaxed mb-6">
-          ProjectPilot is an AI-powered student project mentoring platform that guides students, mentors, and institutions throughout the entire software development lifecycle. It helps teams know exactly what to do next while continuously monitoring project progress and quality.
+          ProjectPilot is an AI-assisted academic project management and mentoring platform built for students, team leaders, mentors, and administrators across the full development lifecycle.
         </p>
 
         {/* Sub-heading Paragraph 2 */}
         <p className="text-sm sm:text-base text-brand-text-muted/80 font-normal max-w-3xl mx-auto leading-relaxed mb-10">
-          ProjectPilot intelligently analyzes project reports, GitHub repositories, documentation quality, milestone completion, plagiarism, AI-generated content, team contribution, project health, and risk levels. Based on the current project status, it recommends the next best task for students while helping mentors identify potential issues before projects fail.
+          Powered by a standalone NLP &amp; ML engine, ProjectPilot parses uploaded PDF/DOCX reports and resumes, detects AI-generated writing and cross-report plagiarism via TF-IDF cosine similarity, extracts technical skills, tracks milestones, tasks, GitHub metrics, and project health, and triggers automated deadline reminders and mentor feedback workflows.
         </p>
 
         {/* CTA Buttons */}

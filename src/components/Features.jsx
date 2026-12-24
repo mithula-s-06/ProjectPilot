@@ -1,19 +1,43 @@
 import React from 'react';
-import { FiCopy, FiEye } from 'react-icons/fi';
+import { FiCopy, FiEye, FiCpu, FiActivity, FiCheckSquare, FiBell } from 'react-icons/fi';
 
 const Features = () => {
   const featuresList = [
     {
       icon: <FiCopy className="w-6 h-6" />,
-      title: 'Plagiarism Detection',
-      description: 'Detects copied reports and duplicated system documentation across all student projects, ensuring absolute academic integrity.',
+      title: 'TF-IDF Similarity & Plagiarism Scan',
+      description: 'Compares weekly reports and attached PDF/DOCX files against historical submissions using multi-granularity TF-IDF and cosine similarity, automatically flagging matches ≥ 50%.',
       colorClass: 'text-pink-400 bg-pink-400/10 border-pink-400/20',
     },
     {
       icon: <FiEye className="w-6 h-6" />,
       title: 'AI Content Detection',
-      description: 'Identifies AI-generated reports and code blocks to encourage authentic student learning and critical thinking.',
+      description: 'Evaluates text burstiness, lexical diversity, and LLM linguistic markers without external APIs to estimate AI-generated probability and flag reports ≥ 60%.',
       colorClass: 'text-indigo-400 bg-indigo-400/10 border-indigo-400/20',
+    },
+    {
+      icon: <FiCpu className="w-6 h-6" />,
+      title: 'Resume Parsing & Skill Extraction',
+      description: 'Automatically extracts text from uploaded PDF, DOCX, or TXT resumes and classifies canonical technical skills across languages, frameworks, databases, and tools.',
+      colorClass: 'text-cyan-400 bg-cyan-400/10 border-cyan-400/20',
+    },
+    {
+      icon: <FiCheckSquare className="w-6 h-6" />,
+      title: 'Tasks, Milestones & Report Reviews',
+      description: 'Assign tasks with priorities and deadlines, track milestones, submit weekly sprint reports, and run mentor approval, rejection, or reassignment workflows.',
+      colorClass: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
+    },
+    {
+      icon: <FiActivity className="w-6 h-6" />,
+      title: 'Project Health, Risk & GitHub Metrics',
+      description: 'Monitors project health scores, risk status, member contribution metrics, and linked GitHub repository commits, pull requests, and closed issues.',
+      colorClass: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
+    },
+    {
+      icon: <FiBell className="w-6 h-6" />,
+      title: 'Deadline Alerts & Mentor Suggestions',
+      description: 'Generates automatic 3-day task and milestone deadline reminders, targeted mentor suggestions, and configurable notification and theme preferences.',
+      colorClass: 'text-purple-400 bg-purple-400/10 border-purple-400/20',
     },
   ];
 
@@ -29,15 +53,15 @@ const Features = () => {
             Platform Capabilities
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-brand-text mt-5 mb-4">
-            Intelligence Packed Features
+            AI &amp; Project Management Features
           </h2>
           <p className="text-base text-brand-text-muted leading-relaxed">
-            ProjectPilot provides an all-in-one suite of AI tools to monitor, guide, and evaluate software engineering projects, transforming how students build and mentors guide.
+            Built with a dedicated Python FastAPI NLP microservice, Spring Boot APIs, and role-based React dashboards to track progress and verify submission authenticity.
           </p>
         </div>
 
         {/* Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {featuresList.map((feature, idx) => (
             <div
               key={idx}

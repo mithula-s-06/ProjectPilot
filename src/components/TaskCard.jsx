@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FiCheckSquare, FiChevronDown, FiChevronUp, FiClock, FiAlertCircle, FiFileText, FiDownload, FiEdit, FiTrash2, FiLink } from 'react-icons/fi';
 import { api } from '../utils/api';
 
@@ -508,11 +509,11 @@ const TaskCard = ({ initialTasks = [], onNavigateToSubmitReport, onNavigateToEdi
         </div>
       )}
       
-      {deleteConfirm && (
+      {deleteConfirm && createPortal(
         <>
           <div 
             onClick={() => setDeleteConfirm(null)} 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9999] transition-opacity duration-300 animate-fade-in" 
+            className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300 animate-fade-in" 
           />
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[400px] rounded-3xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-center animate-scale-up">
             <div className="flex flex-col items-center gap-4">
@@ -548,7 +549,8 @@ const TaskCard = ({ initialTasks = [], onNavigateToSubmitReport, onNavigateToEdi
               </div>
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

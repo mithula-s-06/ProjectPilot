@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext } from 'react';
+import { PREFERENCES_UPDATED_EVENT, normalizeThemeValue } from '../utils/preferences';
 
 export const PageContext = createContext();
 
@@ -33,6 +34,9 @@ export const PageProvider = ({ children }) => {
       localStorage.removeItem('registeredUsers');
       localStorage.removeItem('notifications');
       localStorage.removeItem('lastActivePage');
+      localStorage.removeItem('userThemePreference');
+      const fallbackTheme = normalizeThemeValue(localStorage.getItem('platformThemeDefault') || 'light');
+      window.dispatchEvent(new CustomEvent(PREFERENCES_UPDATED_EVENT, { detail: { themePreference: fallbackTheme } }));
     } else {
       localStorage.setItem('lastActivePage', page);
     }

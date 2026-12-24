@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FiPlus, FiX, FiCheck, FiChevronLeft, FiChevronRight, FiTrash2, FiPaperclip, FiLink, FiFileText, FiUpload } from 'react-icons/fi';
 import { usePage } from '../hooks/usePage';
+import { useLoading } from '../hooks/useLoading';
 import ProjectGrid from '../components/ProjectGrid';
 import { api, addNotification } from '../utils/api';
 import ConfirmModal from '../components/ConfirmModal';
@@ -8,6 +10,7 @@ import { fileStorage } from '../utils/fileStorage';
 
 const Projects = ({ projects = [], onViewProject, onAddProject, onEditProject, onDeleteProject }) => {
   const { currentPage } = usePage();
+  const { withLoading } = useLoading();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
   const [projectPage, setProjectPage] = useState(1);
@@ -134,167 +137,173 @@ const Projects = ({ projects = [], onViewProject, onAddProject, onEditProject, o
       onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
 
-        // Upload any newly selected files
-        let uploadedDocs = [];
-        if (selectedFiles.length > 0) {
-          setUploading(true);
-          try {
-            uploadedDocs = await Promise.all(selectedFiles.map(async (file) => {
+        await withLoading(
+          editingProject ? 'Updating project & team...' : 'Creating project & team...',
+          async () => {
+            // Upload any newly selected files
+            let uploadedDocs = [];
+            if (selectedFiles.length > 0) {
+              setUploading(true);
               try {
-                const res = await api.uploadFile(file);
-                await fileStorage.saveFile(res.id, file);
-                return {
-                  fileName: file.name,
-                  fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-                  fileUrl: res.fileUrl,
-                  fileId: res.id
-                };
-              } catch (uploadErr) {
-                console.warn('Backend upload failed for file:', file.name, uploadErr);
-                const localId = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-                await fileStorage.saveFile(localId, file);
-                return {
-                  fileName: file.name,
-                  fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-                  fileUrl: `local-file:${localId}`,
-                  fileId: localId
-                };
+                uploadedDocs = await Promise.all(selectedFiles.map(async (file) => {
+                  try {
+                    const res = await api.uploadFile(file);
+                    await fileStorage.saveFile(res.id, file);
+                    return {
+                      fileName: file.name,
+                      fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
+                      fileUrl: res.fileUrl,
+                      fileId: res.id
+                    };
+                  } catch (uploadErr) {
+                    console.warn('Backend upload failed for file:', file.name, uploadErr);
+                    const localId = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    await fileStorage.saveFile(localId, file);
+                    return {
+                      fileName: file.name,
+                      fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
+                      fileUrl: `local-file:${localId}`,
+                      fileId: localId
+                    };
+                  }
+                }));
+              } catch (err) {
+                console.error('File uploads failed:', err);
+              } finally {
+                setUploading(false);
               }
-            }));
-          } catch (err) {
-            console.error('File uploads failed:', err);
-          } finally {
-            setUploading(false);
-          }
-        }
-
-        const mergedDocuments = [...existingDocuments, ...uploadedDocs];
-
-        // Sync team name back to user profile
-        try {
-          const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-          const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-          const userIdx = registeredUsers.findIndex(u => u.email.toLowerCase() === currentUser.email?.toLowerCase());
-
-          if (userIdx !== -1) {
-            const matchedUser = registeredUsers[userIdx];
-            matchedUser.team = formData.teamName.trim();
-            localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
-            
-            currentUser.team = formData.teamName.trim();
-            localStorage.setItem('currentUser', JSON.stringify(currentUser));
-
-            // Call backend API to update Team Leader's team in database
-            api.updateUserProfile(matchedUser.id, {
-              name: matchedUser.fullName || matchedUser.name,
-              email: matchedUser.email,
-              role: matchedUser.role === 'Team Leader' ? 'TEAM_LEADER' : matchedUser.role === 'Mentor' ? 'MENTOR' : 'STUDENT',
-              department: matchedUser.department || 'Computer Science & Engineering',
-              team: formData.teamName.trim(),
-              collegeName: matchedUser.collegeName || '',
-              yearOfStudy: matchedUser.yearOfStudy || '',
-              resumeId: matchedUser.resumeId || '',
-              resumeName: matchedUser.resumeName || '',
-              resumeUrl: matchedUser.resumeUrl || '',
-              skills: matchedUser.skills || []
-            }).catch(err => console.warn('Failed to sync user profile team to database:', err));
-          }
-        } catch (err) {
-          console.error(err);
-        }
-
-        if (editingProject) {
-          if (onEditProject) {
-            onEditProject({
-              ...editingProject,
-              name: formData.name,
-              domain: formData.domain,
-              description: formData.description || 'No description provided.',
-              startDate: formData.startDate,
-              endDate: formData.endDate,
-              teamName: formData.teamName.trim(),
-              documents: mergedDocuments,
-              referenceLinks: referenceLinks,
-              github: {
-                ...editingProject.github,
-                repoUrl: formData.githubUrl.trim()
-              }
-            });
-          }
-          setToast({
-            message: `Project "${formData.name}" successfully updated.`,
-            type: 'success'
-          });
-        } else {
-          if (onAddProject) {
-            onAddProject({
-              id: `proj-${Date.now()}`,
-              name: formData.name,
-              domain: formData.domain,
-              description: formData.description || 'No description provided.',
-              startDate: formData.startDate,
-              endDate: formData.endDate,
-              teamName: formData.teamName.trim(),
-              phase: 'Planning Phase',
-              mentor: 'Not Assigned',
-              health: 100,
-              progress: 0,
-              status: 'Active',
-              documents: mergedDocuments,
-              referenceLinks: referenceLinks,
-              healthDetails: {
-                scores: [100],
-                months: ['Jun'],
-                aiSummary: 'Project is newly declared. Sprints are in planning stages.'
-              },
-              riskDetails: {
-                riskLevel: 'Low Risk',
-                factors: [],
-                aiExplanation: 'Newly created project. Active indicators are stable.',
-                prediction: 0
-              },
-              tasks: [],
-              milestones: [],
-              weeklyReports: [],
-              github: {
-                commits: 0,
-                prs: 0,
-                issuesClosed: 0,
-                contributionPercentage: 100,
-                repoUrl: formData.githubUrl.trim()
-              },
-              mentorFeedback: { latestFeedback: 'New project initialized.', date: '--', allComments: [] }
-            });
-
-            // Send notification to Admin that a new team / project has been declared
-            try {
-              addNotification(
-                'New Team & Project Created',
-                `Team "${formData.teamName}" created project "${formData.name}" in domain "${formData.domain}".`,
-                'admin@pp.edu',
-                formData.teamName,
-                'info'
-              );
-            } catch (notifErr) {
-              console.warn('Failed to dispatch admin project creation notification:', notifErr);
             }
-          }
-          setToast({
-            message: `Project "${formData.name}" successfully created for "${formData.teamName}".`,
-            type: 'success'
-          });
-        }
 
-        setModalOpen(false);
-        setFormData({ name: '', domain: '', description: '', startDate: '', endDate: '', teamName: '', githubUrl: '' });
-        setExistingDocuments([]);
-        setReferenceLinks([]);
-        setSelectedFiles([]);
-        setLinkInput('');
-        setEditingProject(null);
-        setTimeout(() => {
-          setToast(null);
-        }, 4500);
+            const mergedDocuments = [...existingDocuments, ...uploadedDocs];
+
+            // Sync team name back to user profile
+            try {
+              const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+              const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+              const userIdx = registeredUsers.findIndex(u => u.email.toLowerCase() === currentUser.email?.toLowerCase());
+
+              if (userIdx !== -1) {
+                const matchedUser = registeredUsers[userIdx];
+                matchedUser.team = formData.teamName.trim();
+                localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
+                
+                currentUser.team = formData.teamName.trim();
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+
+                // Call backend API to update Team Leader's team in database
+                await api.updateUserProfile(matchedUser.id, {
+                  name: matchedUser.fullName || matchedUser.name,
+                  email: matchedUser.email,
+                  role: matchedUser.role === 'Team Leader' ? 'TEAM_LEADER' : matchedUser.role === 'Mentor' ? 'MENTOR' : 'STUDENT',
+                  department: matchedUser.department || 'Computer Science & Engineering',
+                  team: formData.teamName.trim(),
+                  collegeName: matchedUser.collegeName || '',
+                  yearOfStudy: matchedUser.yearOfStudy || '',
+                  resumeId: matchedUser.resumeId || '',
+                  resumeName: matchedUser.resumeName || '',
+                  resumeUrl: matchedUser.resumeUrl || '',
+                  skills: matchedUser.skills || []
+                }).catch(err => console.warn('Failed to sync user profile team to database:', err));
+              }
+            } catch (err) {
+              console.error(err);
+            }
+
+            if (editingProject) {
+              if (onEditProject) {
+                await onEditProject({
+                  ...editingProject,
+                  name: formData.name,
+                  domain: formData.domain,
+                  description: formData.description || 'No description provided.',
+                  startDate: formData.startDate,
+                  endDate: formData.endDate,
+                  teamName: formData.teamName.trim(),
+                  documents: mergedDocuments,
+                  referenceLinks: referenceLinks,
+                  github: {
+                    ...editingProject.github,
+                    repoUrl: formData.githubUrl.trim()
+                  }
+                });
+              }
+              setToast({
+                message: `Project "${formData.name}" successfully updated.`,
+                type: 'success'
+              });
+            } else {
+              if (onAddProject) {
+                await onAddProject({
+                  id: `proj-${Date.now()}`,
+                  name: formData.name,
+                  domain: formData.domain,
+                  description: formData.description || 'No description provided.',
+                  startDate: formData.startDate,
+                  endDate: formData.endDate,
+                  teamName: formData.teamName.trim(),
+                  phase: 'Planning Phase',
+                  mentor: 'Not Assigned',
+                  health: 100,
+                  progress: 0,
+                  status: 'Active',
+                  documents: mergedDocuments,
+                  referenceLinks: referenceLinks,
+                  healthDetails: {
+                    scores: [100],
+                    months: ['Jun'],
+                    aiSummary: 'Project is newly declared. Sprints are in planning stages.'
+                  },
+                  riskDetails: {
+                    riskLevel: 'Low Risk',
+                    factors: [],
+                    aiExplanation: 'Newly created project. Active indicators are stable.',
+                    prediction: 0
+                  },
+                  tasks: [],
+                  milestones: [],
+                  weeklyReports: [],
+                  github: {
+                    commits: 0,
+                    prs: 0,
+                    issuesClosed: 0,
+                    contributionPercentage: 100,
+                    repoUrl: formData.githubUrl.trim()
+                  },
+                  mentorFeedback: { latestFeedback: 'New project initialized.', date: '--', allComments: [] }
+                });
+
+                // Send notification to Admin that a new team / project has been declared
+                try {
+                  await addNotification(
+                    'New Team & Project Created',
+                    `Team "${formData.teamName}" created project "${formData.name}" in domain "${formData.domain}".`,
+                    'admin@pp.edu',
+                    formData.teamName,
+                    'info'
+                  );
+                } catch (notifErr) {
+                  console.warn('Failed to dispatch admin project creation notification:', notifErr);
+                }
+              }
+              setToast({
+                message: `Project "${formData.name}" successfully created for "${formData.teamName}".`,
+                type: 'success'
+              });
+            }
+
+            setModalOpen(false);
+            setFormData({ name: '', domain: '', description: '', startDate: '', endDate: '', teamName: '', githubUrl: '' });
+            setExistingDocuments([]);
+            setReferenceLinks([]);
+            setSelectedFiles([]);
+            setLinkInput('');
+            setEditingProject(null);
+            setTimeout(() => {
+              setToast(null);
+            }, 4500);
+          },
+          'Saving project details and registering your team...'
+        );
       }
     });
   };
@@ -367,10 +376,10 @@ const Projects = ({ projects = [], onViewProject, onAddProject, onEditProject, o
       )}
 
       {/* Create / Edit Project Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <>
-          <div onClick={() => setModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300" />
-          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[500px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-50 text-left animate-scale-up custom-scrollbar">
+          <div onClick={() => setModalOpen(false)} className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300" />
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[500px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-left animate-scale-up custom-scrollbar">
             
             <div className="flex items-center justify-between pb-3.5 border-b border-brand-border mb-5">
               <h3 className="text-sm font-extrabold uppercase tracking-widest text-brand-text">
@@ -633,7 +642,8 @@ const Projects = ({ projects = [], onViewProject, onAddProject, onEditProject, o
 
             </form>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Confirmation Modal */}

@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FiPlus, FiX, FiCheck, FiClock, FiUser, FiFileText, FiTrash2, FiEdit, FiArrowLeft, FiLink, FiPaperclip, FiUpload } from 'react-icons/fi';
 import { api, addNotification } from '../utils/api';
 import ConfirmModal from '../components/ConfirmModal';
 import { fileStorage } from '../utils/fileStorage';
+import { useLoading } from '../hooks/useLoading';
 
 const Tasks = ({ project, teamName, projects = [], onUpdateTasks }) => {
+  const { withLoading } = useLoading();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null);
@@ -219,22 +222,24 @@ const Tasks = ({ project, teamName, projects = [], onUpdateTasks }) => {
       variant: 'danger',
       onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
-        try {
-          if (selectedProject) {
-            await api.deleteTask(selectedProject.id, id);
-            const nextTasks = tasks.filter(t => t.id !== id);
-            setTasks(nextTasks);
-            selectedProject.tasks = nextTasks;
-            setSelectedProject({ ...selectedProject });
-            if (onUpdateTasks) {
-              onUpdateTasks(nextTasks, selectedProject.id);
+        await withLoading('Deleting task...', async () => {
+          try {
+            if (selectedProject) {
+              await api.deleteTask(selectedProject.id, id);
+              const nextTasks = tasks.filter(t => t.id !== id);
+              setTasks(nextTasks);
+              selectedProject.tasks = nextTasks;
+              setSelectedProject({ ...selectedProject });
+              if (onUpdateTasks) {
+                await onUpdateTasks(nextTasks, selectedProject.id);
+              }
+              showToast('Task deleted successfully!', 'success');
             }
-            showToast('Task deleted successfully!', 'success');
+          } catch (err) {
+            console.error('Failed to delete task via API:', err);
+            showToast('Failed to delete task. Please try again.', 'error');
           }
-        } catch (err) {
-          console.error('Failed to delete task via API:', err);
-          showToast('Failed to delete task. Please try again.', 'error');
-        }
+        });
       }
     });
   };
@@ -302,110 +307,115 @@ const Tasks = ({ project, teamName, projects = [], onUpdateTasks }) => {
       variant: 'primary',
       onConfirm: async () => {
         setConfirmModalState(prev => ({ ...prev, isOpen: false }));
-        
-        // Upload newly selected files
-        let uploadedDocs = [];
-        if (selectedFiles.length > 0) {
-          setUploading(true);
-          try {
-            uploadedDocs = await Promise.all(selectedFiles.map(async (file) => {
+        await withLoading(
+          editingTask ? 'Updating task...' : 'Assigning task...',
+          async () => {
+            // Upload newly selected files
+            let uploadedDocs = [];
+            if (selectedFiles.length > 0) {
+              setUploading(true);
               try {
-                const res = await api.uploadFile(file);
-                await fileStorage.saveFile(res.id, file);
-                return {
-                  fileName: file.name,
-                  fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-                  fileUrl: res.fileUrl,
-                  fileId: res.id
-                };
-              } catch (uploadErr) {
-                console.warn('Task file upload failed:', file.name, uploadErr);
-                const localId = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-                await fileStorage.saveFile(localId, file);
-                return {
-                  fileName: file.name,
-                  fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-                  fileUrl: `local-file:${localId}`,
-                  fileId: localId
-                };
+                uploadedDocs = await Promise.all(selectedFiles.map(async (file) => {
+                  try {
+                    const res = await api.uploadFile(file);
+                    await fileStorage.saveFile(res.id, file);
+                    return {
+                      fileName: file.name,
+                      fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
+                      fileUrl: res.fileUrl,
+                      fileId: res.id
+                    };
+                  } catch (uploadErr) {
+                    console.warn('Task file upload failed:', file.name, uploadErr);
+                    const localId = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    await fileStorage.saveFile(localId, file);
+                    return {
+                      fileName: file.name,
+                      fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
+                      fileUrl: `local-file:${localId}`,
+                      fileId: localId
+                    };
+                  }
+                }));
+              } catch (err) {
+                console.error('Task uploads failed:', err);
+              } finally {
+                setUploading(false);
               }
-            }));
-          } catch (err) {
-            console.error('Task uploads failed:', err);
-          } finally {
-            setUploading(false);
-          }
-        }
-
-        const mergedDocuments = [...existingDocuments, ...uploadedDocs];
-
-        let nextTasks;
-        if (editingTask) {
-          nextTasks = tasks.map(t =>
-            t.id === editingTask.id ? {
-              ...t,
-              name: formData.name,
-              student: formData.student,
-              priority: formData.priority,
-              deadline: formData.deadline,
-              description: formData.description,
-              taskType: formData.taskType || 'Feature',
-              documents: mergedDocuments,
-              referenceLinks: referenceLinks
-            } : t
-          );
-          showToast('Task updated successfully!', 'success');
-        } else {
-          const newTask = {
-            id: `tk-${Date.now()}`,
-            name: formData.name,
-            student: formData.student,
-            priority: formData.priority,
-            deadline: formData.deadline,
-            status: 'In Progress',
-            description: formData.description,
-            taskType: formData.taskType || 'Feature',
-            documents: mergedDocuments,
-            referenceLinks: referenceLinks
-          };
-          nextTasks = [...tasks, newTask];
-
-          try {
-            const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-            const studentUser = registeredUsers.find(u => 
-              u.name?.trim().toLowerCase() === formData.student?.trim().toLowerCase() || 
-              u.fullName?.trim().toLowerCase() === formData.student?.trim().toLowerCase()
-            );
-            const studentEmail = studentUser ? studentUser.email : null;
-            const studentTeam = studentUser ? studentUser.team : (selectedModalProject ? selectedModalProject.teamName : null);
-            if (studentEmail) {
-              addNotification(
-                'New Task Assigned',
-                `Task "${formData.name}" has been assigned to you.`,
-                studentEmail,
-                studentTeam,
-                'info'
-              );
             }
-          } catch (err) {
-            console.error('Failed to dispatch task assignment notification:', err);
-          }
 
-          showToast('Task assigned successfully!', 'success');
-        }
+            const mergedDocuments = [...existingDocuments, ...uploadedDocs];
 
-        setTasks(nextTasks);
-        if (onUpdateTasks && selectedModalProject) {
-          onUpdateTasks(nextTasks, selectedModalProject.id);
-        }
+            let nextTasks;
+            if (editingTask) {
+              nextTasks = tasks.map(t =>
+                t.id === editingTask.id ? {
+                  ...t,
+                  name: formData.name,
+                  student: formData.student,
+                  priority: formData.priority,
+                  deadline: formData.deadline,
+                  description: formData.description,
+                  taskType: formData.taskType || 'Feature',
+                  documents: mergedDocuments,
+                  referenceLinks: referenceLinks
+                } : t
+              );
+              showToast('Task updated successfully!', 'success');
+            } else {
+              const newTask = {
+                id: `tk-${Date.now()}`,
+                name: formData.name,
+                student: formData.student,
+                priority: formData.priority,
+                deadline: formData.deadline,
+                status: 'In Progress',
+                description: formData.description,
+                taskType: formData.taskType || 'Feature',
+                documents: mergedDocuments,
+                referenceLinks: referenceLinks
+              };
+              nextTasks = [...tasks, newTask];
 
-        setModalOpen(false);
-        setEditingTask(null);
-        setFormData({ name: '', student: '', priority: 'High', deadline: '', description: '', taskType: 'Feature' });
-        setExistingDocuments([]);
-        setReferenceLinks([]);
-        setSelectedFiles([]);
-        setLinkInput('');
+              try {
+                const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+                const studentUser = registeredUsers.find(u => 
+                  u.name?.trim().toLowerCase() === formData.student?.trim().toLowerCase() || 
+                  u.fullName?.trim().toLowerCase() === formData.student?.trim().toLowerCase()
+                );
+                const studentEmail = studentUser ? studentUser.email : null;
+                const studentTeam = studentUser ? studentUser.team : (selectedModalProject ? selectedModalProject.teamName : null);
+                if (studentEmail) {
+                  await addNotification(
+                    'New Task Assigned',
+                    `Task "${formData.name}" has been assigned to you.`,
+                    studentEmail,
+                    studentTeam,
+                    'info'
+                  );
+                }
+              } catch (err) {
+                console.error('Failed to dispatch task assignment notification:', err);
+              }
+
+              showToast('Task assigned successfully!', 'success');
+            }
+
+            setTasks(nextTasks);
+            if (onUpdateTasks && selectedModalProject) {
+              await onUpdateTasks(nextTasks, selectedModalProject.id);
+            }
+
+            setModalOpen(false);
+            setEditingTask(null);
+            setFormData({ name: '', student: '', priority: 'High', deadline: '', description: '', taskType: 'Feature' });
+            setExistingDocuments([]);
+            setReferenceLinks([]);
+            setSelectedFiles([]);
+            setLinkInput('');
+          },
+          'Updating project tasks and sending notifications...'
+        );
       }
     });
   };
@@ -716,10 +726,10 @@ const Tasks = ({ project, teamName, projects = [], onUpdateTasks }) => {
       </div>
 
       {/* Assign Task Modal */}
-      {modalOpen && (
+      {modalOpen && createPortal(
         <>
-          <div onClick={() => setModalOpen(false)} className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300" />
-          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-50 text-left animate-scale-up custom-scrollbar">
+          <div onClick={() => setModalOpen(false)} className="fixed inset-0 !m-0 bg-slate-950/60 backdrop-blur-md z-[9999] transition-opacity duration-300" />
+          <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] max-w-[450px] max-h-[90vh] overflow-y-auto rounded-2xl border border-brand-border bg-brand-card shadow-2xl p-6 z-[10000] text-left animate-scale-up custom-scrollbar">
             
             <div className="flex items-center justify-between pb-3.5 border-b border-brand-border mb-5">
               <h3 className="text-sm font-extrabold uppercase tracking-widest text-brand-text">
@@ -986,7 +996,8 @@ const Tasks = ({ project, teamName, projects = [], onUpdateTasks }) => {
 
             </form>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       {/* Global Confirm Modal */}

@@ -1,54 +1,86 @@
 import React, { useState, useEffect } from 'react';
-import { FiSliders, FiBell, FiLock, FiCpu, FiCheck } from 'react-icons/fi';
+import { FiSliders, FiBell, FiCpu, FiCheck } from 'react-icons/fi';
 import { usePage } from '../hooks/usePage';
 import { useTheme } from '../hooks/useTheme';
+import { useLoading } from '../hooks/useLoading';
 import ConfirmModal from '../components/ConfirmModal';
 import { api } from '../utils/api';
+import {
+  getNotificationPrefs,
+  saveNotificationPrefsLocal,
+  syncUserPreferencesToLocal,
+  normalizeThemeValue,
+} from '../utils/preferences';
+
+const formatThemeLabel = (mode) => (normalizeThemeValue(mode) === 'dark' ? 'Dark' : 'Light');
 
 const Settings = () => {
   const { currentPage } = usePage();
-  const { theme, toggleTheme, setPlatformThemeDefault } = useTheme();
+  const { theme, setThemePreference, setPlatformThemeDefault } = useTheme();
+  const { withLoading } = useLoading();
   const [toast, setToast] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
   const userEmail = currentUser.email || 'default';
-  const notifStorageKey = `notifPrefs_${userEmail.toLowerCase()}`;
 
   const [settingsState, setSettingsState] = useState(() => {
-    const savedDefault = localStorage.getItem('userThemePreference') || localStorage.getItem('platformThemeDefault') || 'light';
-    const displayDefault = savedDefault.charAt(0).toUpperCase() + savedDefault.slice(1);
-
-    // Load user persistent notification preferences
-    const savedNotifs = JSON.parse(localStorage.getItem(notifStorageKey) || '{}');
+    const savedDefault =
+      localStorage.getItem('userThemePreference') ||
+      localStorage.getItem('platformThemeDefault') ||
+      theme ||
+      'light';
+    const savedNotifs = getNotificationPrefs(userEmail);
 
     return {
       // Shared / Admin
       siteName: localStorage.getItem('platformSiteName') || 'ProjectPilot Core',
       maintenanceMode: localStorage.getItem('platformMaintenanceMode') === 'true',
-      themeDefault: displayDefault,
-      feedbackNotifications: savedNotifs.feedbackNotifications !== undefined ? savedNotifs.feedbackNotifications : true,
-      reportDueAlerts: savedNotifs.reportDueAlerts !== undefined ? savedNotifs.reportDueAlerts : true,
-      riskAlerts: savedNotifs.riskAlerts !== undefined ? savedNotifs.riskAlerts : true,
+      themeDefault: formatThemeLabel(savedDefault),
+      feedbackNotifications: savedNotifs.feedbackNotifications,
+      reportDueAlerts: savedNotifs.reportDueAlerts,
+      riskAlerts: savedNotifs.riskAlerts,
       plagiarismThreshold: Number(localStorage.getItem('platformPlagiarismThreshold') || 30),
     };
   });
 
   useEffect(() => {
+    setSettingsState((prev) => ({
+      ...prev,
+      themeDefault: formatThemeLabel(theme),
+    }));
+  }, [theme]);
+
+  useEffect(() => {
     async function loadBackendPrefs() {
       try {
         const users = await api.listUsers();
-        const myUserRecord = (users || []).find(u => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase());
+        const myUserRecord = (users || []).find(
+          (u) => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase()
+        );
         if (myUserRecord) {
-          setSettingsState(prev => ({
+          syncUserPreferencesToLocal(myUserRecord);
+          setSettingsState((prev) => ({
             ...prev,
-            feedbackNotifications: myUserRecord.feedbackNotifications !== undefined ? myUserRecord.feedbackNotifications : prev.feedbackNotifications,
-            reportDueAlerts: myUserRecord.reportDueAlerts !== undefined ? myUserRecord.reportDueAlerts : prev.reportDueAlerts,
-            riskAlerts: myUserRecord.riskAlerts !== undefined ? myUserRecord.riskAlerts : prev.riskAlerts,
+            themeDefault: myUserRecord.themePreference
+              ? formatThemeLabel(myUserRecord.themePreference)
+              : prev.themeDefault,
+            feedbackNotifications:
+              myUserRecord.feedbackNotifications !== undefined
+                ? myUserRecord.feedbackNotifications
+                : prev.feedbackNotifications,
+            reportDueAlerts:
+              myUserRecord.reportDueAlerts !== undefined
+                ? myUserRecord.reportDueAlerts
+                : prev.reportDueAlerts,
+            riskAlerts:
+              myUserRecord.riskAlerts !== undefined
+                ? myUserRecord.riskAlerts
+                : prev.riskAlerts,
           }));
         }
       } catch (err) {
-        console.warn("Failed to load settings from database:", err);
+        console.warn('Failed to load settings from database:', err);
       }
     }
     if (currentUser.email) {
@@ -77,52 +109,95 @@ const Settings = () => {
 
   const executeSave = async () => {
     setShowConfirmModal(false);
-    const isPlatformAdmin = currentUser.role === 'System Administrator' || currentUser.role === 'Admin';
+    await withLoading('Saving preferences...', async () => {
+      const isPlatformAdmin =
+        currentUser.role === 'System Administrator' || currentUser.role === 'Admin';
+      const targetTheme = normalizeThemeValue(settingsState.themeDefault);
 
-    // 1. Save Notification Preferences permanently
-    const notifPrefs = {
-      feedbackNotifications: settingsState.feedbackNotifications,
-      reportDueAlerts: settingsState.reportDueAlerts,
-      riskAlerts: settingsState.riskAlerts,
-    };
-    localStorage.setItem(notifStorageKey, JSON.stringify(notifPrefs));
-    localStorage.setItem('userNotificationPreferences', JSON.stringify(notifPrefs));
+      // 1. Save Notification Preferences locally
+      const notifPrefs = saveNotificationPrefsLocal(userEmail, {
+        feedbackNotifications: settingsState.feedbackNotifications,
+        reportDueAlerts: settingsState.reportDueAlerts,
+        riskAlerts: settingsState.riskAlerts,
+      });
 
-    // 2. Sync to backend database
-    try {
-      const users = await api.listUsers();
-      const myUserRecord = (users || []).find(u => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase());
-      if (myUserRecord) {
-        await api.updateUserProfile(myUserRecord.id, {
-          ...myUserRecord,
-          feedbackNotifications: settingsState.feedbackNotifications,
-          reportDueAlerts: settingsState.reportDueAlerts,
-          riskAlerts: settingsState.riskAlerts
+      // 2. Sync to backend database
+      let backendSyncFailed = false;
+      let backendErrorMsg = '';
+      if (currentUser.email) {
+        try {
+          const users = await api.listUsers();
+          const myUserRecord = (users || []).find(
+            (u) => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase()
+          );
+          if (myUserRecord) {
+            const updatedRecord = await api.updateUserPreferences(myUserRecord.id, {
+              themePreference: targetTheme,
+              feedbackNotifications: notifPrefs.feedbackNotifications,
+              reportDueAlerts: notifPrefs.reportDueAlerts,
+              riskAlerts: notifPrefs.riskAlerts,
+            });
+
+            // Update cached currentUser and registeredUsers
+            const storedCurrent = JSON.parse(localStorage.getItem('currentUser') || '{}');
+            localStorage.setItem(
+              'currentUser',
+              JSON.stringify({
+                ...storedCurrent,
+                id: updatedRecord.id || myUserRecord.id,
+                themePreference: updatedRecord.themePreference || targetTheme,
+                feedbackNotifications: updatedRecord.feedbackNotifications,
+                reportDueAlerts: updatedRecord.reportDueAlerts,
+                riskAlerts: updatedRecord.riskAlerts,
+              })
+            );
+
+            const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+            const updatedRegistered = registered.map((u) =>
+              u.email && u.email.toLowerCase() === userEmail.toLowerCase()
+                ? {
+                    ...u,
+                    themePreference: updatedRecord.themePreference || targetTheme,
+                    feedbackNotifications: updatedRecord.feedbackNotifications,
+                    reportDueAlerts: updatedRecord.reportDueAlerts,
+                    riskAlerts: updatedRecord.riskAlerts,
+                  }
+                : u
+            );
+            localStorage.setItem('registeredUsers', JSON.stringify(updatedRegistered));
+          }
+        } catch (err) {
+          backendSyncFailed = true;
+          backendErrorMsg = err?.message || 'Unable to reach server';
+          console.warn('Failed to sync settings to database:', err);
+        }
+      }
+
+      // 3. Apply theme & Admin platform properties
+      if (isPlatformAdmin) {
+        localStorage.setItem('platformSiteName', settingsState.siteName);
+        localStorage.setItem('platformMaintenanceMode', settingsState.maintenanceMode ? 'true' : 'false');
+        localStorage.setItem('platformPlagiarismThreshold', String(settingsState.plagiarismThreshold));
+        if (setPlatformThemeDefault) {
+          setPlatformThemeDefault(targetTheme);
+        }
+      } else if (setThemePreference) {
+        setThemePreference(targetTheme, false);
+      }
+
+      if (backendSyncFailed) {
+        setToast({
+          type: 'error',
+          text: `Saved locally, but syncing to the server failed (${backendErrorMsg}).`,
+        });
+      } else {
+        setToast({
+          type: 'success',
+          text: 'Settings saved and updated successfully!',
         });
       }
-    } catch (err) {
-      console.warn("Failed to sync settings to database:", err);
-    }
-
-    // 3. Admin platform properties
-    if (isPlatformAdmin) {
-      localStorage.setItem('platformSiteName', settingsState.siteName);
-      localStorage.setItem('platformMaintenanceMode', settingsState.maintenanceMode ? 'true' : 'false');
-      localStorage.setItem('platformPlagiarismThreshold', String(settingsState.plagiarismThreshold));
-      localStorage.setItem('platformThemeDefault', settingsState.themeDefault.toLowerCase());
-      if (setPlatformThemeDefault) {
-        setPlatformThemeDefault(settingsState.themeDefault);
-      }
-    } else {
-      const targetTheme = settingsState.themeDefault.toLowerCase();
-      localStorage.setItem('userThemePreference', targetTheme);
-      if (theme !== targetTheme) {
-        toggleTheme();
-      }
-    }
-
-    setToast('Settings saved and updated successfully!');
-    setTimeout(() => setToast(null), 3500);
+      setTimeout(() => setToast(null), 4000);
+    });
   };
 
   const renderStudentSettings = () => {
@@ -309,8 +384,14 @@ const Settings = () => {
   return (
     <div className="space-y-6 w-full text-left relative">
       {toast && (
-        <div className="p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-500 text-xs font-semibold flex items-center justify-between animate-fade-in w-full">
-          <span>{toast}</span>
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between animate-fade-in w-full ${
+            toast.type === 'error'
+              ? 'border-rose-500/20 bg-rose-500/10 text-rose-500'
+              : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-500'
+          }`}
+        >
+          <span>{typeof toast === 'string' ? toast : toast.text}</span>
           <button type="button" onClick={() => setToast(null)} className="text-brand-text-muted hover:text-brand-text ml-2">×</button>
         </div>
       )}
