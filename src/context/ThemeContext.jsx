@@ -46,19 +46,15 @@ export const ThemeProvider = ({ children }) => {
     try {
       const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
       const email = currentUser.email?.trim().toLowerCase();
-      if (!email) return;
+      if (!email || email === 'admin@pp.edu') return;
 
-      let userId = currentUser.id;
-      if (!userId) {
-        const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-        const matched = registered.find((u) => u?.email?.toLowerCase() === email);
-        userId = matched?.id;
-      }
-      if (!userId) {
+      const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
+      let matched = registered.find((u) => u?.email?.toLowerCase() === email);
+      if (!matched?.id) {
         const users = await api.listUsers();
-        const matched = (users || []).find((u) => u?.email?.toLowerCase() === email);
-        userId = matched?.id;
+        matched = (users || []).find((u) => u?.email?.toLowerCase() === email);
       }
+      const userId = matched?.id;
       if (!userId) return;
 
       await api.updateUserPreferences(userId, { themePreference: normalizedTheme });

@@ -237,7 +237,7 @@ export const api = {
       }
 
       const userProfile = {
-        id: dbProfile?.id || data.userId || '',
+        id: dbProfile?.id || '',
         fullName: data.name || (mappedRole === 'System Administrator' ? 'Administrator' : email.split('@')[0]),
         email: data.email,
         role: mappedRole,
