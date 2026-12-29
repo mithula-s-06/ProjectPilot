@@ -20,7 +20,7 @@ const LoadingOverlay = ({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="fixed inset-0 !m-0 z-[10002] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in select-none"
+      className="fixed inset-0 !m-0 z-[10020] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in select-none"
     >
       <div className="w-full max-w-sm rounded-2xl border border-brand-border bg-brand-card p-6 shadow-2xl flex flex-col items-center text-center gap-4 animate-scale-up">
         <div className="relative w-14 h-14 flex items-center justify-center">

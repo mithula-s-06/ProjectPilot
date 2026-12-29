@@ -48,7 +48,7 @@ const ConfirmModal = ({
   return createPortal(
     <div
       onClick={onCancel}
-      className="fixed inset-0 !m-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in select-none"
+      className="fixed inset-0 !m-0 z-[10010] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in select-none"
     >
       <div 
         className="w-full max-w-md bg-brand-card border border-brand-border rounded-2xl p-6 shadow-2xl space-y-5 animate-scale-up text-left"
