@@ -19,7 +19,6 @@ import java.util.Collections;
  * REST controller for User management and AI Resume skill extraction.
  * Communicates with the standalone Python ai-service microservice.
  */
-@CrossOrigin(origins = "http://localhost:5173")
 @RestController
 @RequestMapping("/api/users")
 public class UserController {

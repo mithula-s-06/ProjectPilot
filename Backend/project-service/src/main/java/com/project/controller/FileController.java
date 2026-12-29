@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,10 +30,15 @@ public class FileController {
         );
         DBFile saved = dbFileRepository.save(dbFile);
 
+        String fileUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/files/download/")
+                .path(saved.getId())
+                .toUriString();
+
         Map<String, String> response = new HashMap<>();
         response.put("id", saved.getId());
         response.put("fileName", saved.getFileName());
-        response.put("fileUrl", "http://localhost:8082/api/files/download/" + saved.getId());
+        response.put("fileUrl", fileUrl);
 
         return ResponseEntity.ok(response);
     }

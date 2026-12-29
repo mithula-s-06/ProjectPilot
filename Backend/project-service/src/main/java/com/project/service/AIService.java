@@ -50,7 +50,7 @@ public class AIService {
         }
 
         try {
-            String url = aiServiceUrl + "/api/ai/extract-skills";
+            String url = getAiBaseUrl() + "/api/ai/extract-skills";
             String base64Data = Base64.getEncoder().encodeToString(fileBytes);
 
             Map<String, Object> request = new HashMap<>();
@@ -121,7 +121,7 @@ public class AIService {
 
         // 3. Call Python ai-service /api/ai/analyze-report
         try {
-            String url = aiServiceUrl + "/api/ai/analyze-report";
+            String url = getAiBaseUrl() + "/api/ai/analyze-report";
             Map<String, Object> request = new HashMap<>();
             request.put("reportId", report.getId());
             request.put("remarks", report.getRemarks() != null ? report.getRemarks() : "");
@@ -175,6 +175,14 @@ public class AIService {
         report.setAiGeneratedScore(0.0);
         report.setSimilarityScore(0.0);
         report.setIsFlagged(false);
+    }
+
+    private String getAiBaseUrl() {
+        String base = aiServiceUrl != null ? aiServiceUrl.trim() : "http://localhost:8083";
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+            base = "https://" + base;
+        }
+        return base.replaceAll("/+$", "");
     }
 
     private List<String> getDefaultSkills() {

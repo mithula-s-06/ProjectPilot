@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.UUID;
 
-@CrossOrigin(origins = "http://localhost:5173")
 @RestController
 @RequestMapping("/api/projects")
 public class ProjectController {
