@@ -893,7 +893,7 @@ const SignupForm = ({ showTerms, setShowTerms }) => {
         <button
           type="submit"
           disabled={isSubmitting || isUploading}
-          className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover:brightness-110 active:scale-[0.99] transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isSubmitting ? (
             <>

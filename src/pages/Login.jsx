@@ -53,9 +53,15 @@ const Login = () => {
         </p>
 
         {/* Circular Login User Icon */}
-        <div className="flex items-center justify-center p-2 rounded-full border border-secondary/20 bg-secondary/5 mb-2 select-none">
+        <button
+          type="submit"
+          form="login-form"
+          aria-label="Login"
+          title="Login"
+          className="flex items-center justify-center p-2.5 rounded-full border border-secondary/25 bg-secondary/5 hover:bg-secondary/15 hover:border-secondary/50 active:scale-95 transition-all duration-200 mb-2 cursor-pointer focus:outline-none"
+        >
           <FiLogIn className="w-5 h-5 text-secondary" />
-        </div>
+        </button>
 
         {/* login tag */}
         <span className="text-[10px] font-extrabold uppercase tracking-widest text-brand-text-muted/60 mb-5">

@@ -369,7 +369,7 @@ const LoginForm = () => {
         <div className="flex flex-col sm:flex-row gap-4 pt-2">
           <button
             type="submit"
-            className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer"
+            className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover:brightness-110 active:scale-[0.99] transition-all duration-300 text-center cursor-pointer"
           >
             Reset Password
           </button>
@@ -390,7 +390,7 @@ const LoginForm = () => {
   }
 
   return (
-    <form noValidate onSubmit={handleLogin} className="space-y-5 text-left w-full">
+    <form id="login-form" noValidate onSubmit={handleLogin} className="space-y-5 text-left w-full">
       
       {/* Global simulated success / info messages */}
       {successMessage && (
@@ -489,7 +489,7 @@ const LoginForm = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover-lift hover:brightness-110 transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full sm:flex-grow py-3.5 px-6 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold text-sm shadow-md hover:shadow-glow-primary hover:brightness-110 active:scale-[0.99] transition-all duration-300 text-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isSubmitting ? (
             <>
