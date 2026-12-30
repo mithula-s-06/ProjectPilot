@@ -22,6 +22,18 @@ export function normalizeThemeValue(theme) {
   return String(theme || '').trim().toLowerCase() === 'dark' ? 'dark' : 'light';
 }
 
+export function isAdminUser(user) {
+  if (!user) return false;
+  const email = String(user.email || '').trim().toLowerCase();
+  const role = String(user.role || '').trim().toUpperCase();
+  return (
+    email === 'admin@pp.edu' ||
+    role === 'ADMIN' ||
+    role === 'SYSTEM_ADMINISTRATOR' ||
+    role === 'SYSTEM ADMINISTRATOR'
+  );
+}
+
 export function getNotificationPrefs(email = null) {
   const key = `notifPrefs_${resolveUserEmail(email)}`;
   try {

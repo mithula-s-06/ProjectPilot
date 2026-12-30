@@ -36,7 +36,7 @@ const Suggestions = () => {
         name: u.name || u.fullName,
         fullName: u.fullName || u.name,
         email: u.email,
-        role: (u.role === 'TEAM_LEADER' || u.role === 'Team Leader') ? 'Team Leader' : (u.role === 'MENTOR' || u.role === 'Mentor') ? 'Mentor' : 'Student',
+        role: (u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR') ? 'System Administrator' : (u.role === 'TEAM_LEADER' || u.role === 'Team Leader') ? 'Team Leader' : (u.role === 'MENTOR' || u.role === 'Mentor') ? 'Mentor' : 'Student',
         team: u.team || 'Not Assigned',
         collegeName: u.collegeName || '',
         department: u.department || 'Computer Science & Engineering',
@@ -78,7 +78,7 @@ const Suggestions = () => {
         name: u.name || u.fullName,
         fullName: u.fullName || u.name,
         email: u.email,
-        role: (u.role === 'TEAM_LEADER' || u.role === 'Team Leader') ? 'Team Leader' : (u.role === 'MENTOR' || u.role === 'Mentor') ? 'Mentor' : 'Student',
+        role: (u.role === 'ADMIN' || u.role === 'SYSTEM_ADMINISTRATOR') ? 'System Administrator' : (u.role === 'TEAM_LEADER' || u.role === 'Team Leader') ? 'Team Leader' : (u.role === 'MENTOR' || u.role === 'Mentor') ? 'Mentor' : 'Student',
         team: u.team || 'Not Assigned'
       }));
       setUsers(mappedFallbackUsers);

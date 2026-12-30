@@ -10,6 +10,7 @@ import {
   saveNotificationPrefsLocal,
   syncUserPreferencesToLocal,
   normalizeThemeValue,
+  isAdminUser,
 } from '../utils/preferences';
 
 const formatThemeLabel = (mode) => (normalizeThemeValue(mode) === 'dark' ? 'Dark' : 'Light');
@@ -54,12 +55,12 @@ const Settings = () => {
   useEffect(() => {
     async function loadBackendPrefs() {
       try {
-        const users = await api.listUsers();
-        const myUserRecord = (users || []).find(
-          (u) => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase()
-        );
+        const myUserRecord = await api.ensureUserRecord(currentUser);
         if (myUserRecord) {
           syncUserPreferencesToLocal(myUserRecord);
+          if (isAdminUser(currentUser) && myUserRecord.themePreference) {
+            localStorage.setItem('platformThemeDefault', normalizeThemeValue(myUserRecord.themePreference));
+          }
           setSettingsState((prev) => ({
             ...prev,
             themeDefault: myUserRecord.themePreference
@@ -126,11 +127,8 @@ const Settings = () => {
       let backendErrorMsg = '';
       if (currentUser.email) {
         try {
-          const users = await api.listUsers();
-          const myUserRecord = (users || []).find(
-            (u) => u && u.email && u.email.toLowerCase() === userEmail.toLowerCase()
-          );
-          if (myUserRecord) {
+          const myUserRecord = await api.ensureUserRecord(currentUser);
+          if (myUserRecord?.id) {
             const updatedRecord = await api.updateUserPreferences(myUserRecord.id, {
               themePreference: targetTheme,
               feedbackNotifications: notifPrefs.feedbackNotifications,

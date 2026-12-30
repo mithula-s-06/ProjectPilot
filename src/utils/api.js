@@ -210,17 +210,19 @@ export const api = {
         console.warn('Fetching profile on login failed:', err);
       }
 
-      // If user profile is missing in MongoDB (e.g. after re-registration, direct auth, or DB reset),
-      // auto-create their profile in MongoDB so they can seamlessly use the system!
-      if (!dbProfile && email.toLowerCase() !== 'admin@pp.edu') {
+      // If user profile is missing in MongoDB (e.g. after re-registration, direct auth, seeded admin, or DB reset),
+      // auto-create their profile in MongoDB so preferences and profile data persist across sessions!
+      if (!dbProfile) {
         try {
           const authRole = data.role || 'STUDENT';
+          const isAdminAccount = authRole === 'ADMIN' || email.toLowerCase() === 'admin@pp.edu';
           const newProfile = {
-            name: data.name || email.split('@')[0],
+            name: data.name || (isAdminAccount ? 'System Administrator' : email.split('@')[0]),
             email: data.email,
             role: authRole,
-            department: department || 'Computer Science & Engineering',
-            collegeName: collegeName || ''
+            department: department || (isAdminAccount ? 'Administration' : 'Computer Science & Engineering'),
+            collegeName: collegeName || (isAdminAccount ? 'ProjectPilot Platform' : ''),
+            team: 'Not Assigned'
           };
           dbProfile = await request(`${PROJECT_URL}/api/users`, {
             method: 'POST',
@@ -389,6 +391,43 @@ export const api = {
     return await request(`${PROJECT_URL}/api/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(profileData),
+    });
+  },
+
+  async ensureUserRecord(userObj) {
+    const email = String(userObj?.email || '').trim();
+    if (!email) return null;
+    const users = await this.listUsers();
+    const matched = (users || []).find(
+      (u) => u && u.email && u.email.toLowerCase() === email.toLowerCase()
+    );
+    if (matched) return matched;
+
+    const rawRole = String(userObj?.role || 'STUDENT').trim();
+    const roleUpper = rawRole.toUpperCase();
+    const isAdmin =
+      email.toLowerCase() === 'admin@pp.edu' ||
+      roleUpper === 'ADMIN' ||
+      roleUpper === 'SYSTEM_ADMINISTRATOR' ||
+      roleUpper === 'SYSTEM ADMINISTRATOR';
+    const backendRole = isAdmin
+      ? 'ADMIN'
+      : roleUpper === 'TEAM_LEADER' || roleUpper === 'TEAM LEADER'
+      ? 'TEAM_LEADER'
+      : roleUpper === 'MENTOR'
+      ? 'MENTOR'
+      : 'STUDENT';
+
+    return await request(`${PROJECT_URL}/api/users`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: userObj?.fullName || userObj?.name || (isAdmin ? 'System Administrator' : email.split('@')[0]),
+        email,
+        role: backendRole,
+        department: userObj?.department || (isAdmin ? 'Administration' : 'Computer Science & Engineering'),
+        collegeName: userObj?.collegeName || (isAdmin ? 'ProjectPilot Platform' : ''),
+        team: userObj?.team || 'Not Assigned',
+      }),
     });
   },
 

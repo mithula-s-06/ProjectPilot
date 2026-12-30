@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FiSearch, FiUserCheck, FiUsers, FiAward, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import UsersTable from '../components/UsersTable';
+import { isAdminUser } from '../utils/preferences';
 
 const Users = ({ users = [], onViewUser, onDeleteUser }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -8,8 +9,10 @@ const Users = ({ users = [], onViewUser, onDeleteUser }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  // Filter users based on search query and role category
+  // Filter users based on search query and role category (excluding system admin)
   const filteredUsers = users.filter((user) => {
+    if (isAdminUser(user)) return false;
+
     // 1. Search Query Check
     const nameVal = user.name || user.fullName || '';
     const emailVal = user.email || '';

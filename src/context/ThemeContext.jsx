@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../utils/api';
-import { PREFERENCES_UPDATED_EVENT, normalizeThemeValue } from '../utils/preferences';
+import { PREFERENCES_UPDATED_EVENT, normalizeThemeValue, isAdminUser } from '../utils/preferences';
 
 export const ThemeContext = createContext();
 
@@ -46,21 +46,45 @@ export const ThemeProvider = ({ children }) => {
     try {
       const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
       const email = currentUser.email?.trim().toLowerCase();
-      if (!email || email === 'admin@pp.edu') return;
+      if (!email) return;
 
       const registered = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
       let matched = registered.find((u) => u?.email?.toLowerCase() === email);
-      if (!matched?.id) {
-        const users = await api.listUsers();
-        matched = (users || []).find((u) => u?.email?.toLowerCase() === email);
+      let userId = currentUser.id || matched?.id;
+      if (!userId) {
+        matched = await api.ensureUserRecord(currentUser);
+        userId = matched?.id;
       }
-      const userId = matched?.id;
       if (!userId) return;
 
-      await api.updateUserPreferences(userId, { themePreference: normalizedTheme });
-      currentUser.id = userId;
-      currentUser.themePreference = normalizedTheme;
+      const updatedRecord = await api.updateUserPreferences(userId, { themePreference: normalizedTheme });
+      currentUser.id = updatedRecord?.id || userId;
+      currentUser.themePreference = updatedRecord?.themePreference || normalizedTheme;
       localStorage.setItem('currentUser', JSON.stringify(currentUser));
+
+      if (isAdminUser(currentUser)) {
+        localStorage.setItem('platformThemeDefault', normalizedTheme);
+      }
+
+      if (Array.isArray(registered) && registered.length > 0) {
+        const existsInCache = registered.some((u) => u?.email?.toLowerCase() === email);
+        const nextRegistered = existsInCache
+          ? registered.map((u) =>
+              u?.email?.toLowerCase() === email
+                ? { ...u, id: currentUser.id, themePreference: currentUser.themePreference }
+                : u
+            )
+          : [
+              ...registered,
+              {
+                ...matched,
+                id: currentUser.id,
+                fullName: matched.name || matched.fullName || currentUser.fullName,
+                themePreference: currentUser.themePreference,
+              },
+            ];
+        localStorage.setItem('registeredUsers', JSON.stringify(nextRegistered));
+      }
     } catch (err) {
       console.warn('Failed to persist theme preference to backend:', err);
     }

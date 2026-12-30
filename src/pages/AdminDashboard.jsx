@@ -5,6 +5,7 @@ import {
 import { usePage } from '../hooks/usePage';
 import { useLoading } from '../hooks/useLoading';
 import { api, addNotification } from '../utils/api';
+import { isAdminUser } from '../utils/preferences';
 import AdminNavbar from '../components/AdminNavbar';
 import Sidebar from '../components/Sidebar';
 import DashboardCards from '../components/DashboardCards';
@@ -147,7 +148,7 @@ const AdminDashboard = () => {
         const parsed = JSON.parse(stored);
         const projectsStored = localStorage.getItem('projects');
         const projects = projectsStored ? JSON.parse(projectsStored) : [];
-        return parsed.map(u => {
+        return parsed.filter(u => !isAdminUser(u)).map(u => {
           let resolvedTeam = u.team || 'Not Assigned';
           const isMentor = u.role === 'Mentor' || u.role === 'MENTOR';
           if (isMentor) {
@@ -261,7 +262,7 @@ const AdminDashboard = () => {
           projects = storedProj ? JSON.parse(storedProj) : [];
         }
 
-        setUsers(mappedUsers.map(u => {
+        setUsers(mappedUsers.filter(u => !isAdminUser(u)).map(u => {
           let resolvedTeam = u.team || 'Not Assigned';
           const isMentor = u.role === 'Mentor' || u.role === 'MENTOR';
           if (isMentor) {

@@ -64,6 +64,24 @@ public class UserService {
 
     public void addUser(User user) {
         validateUser(user);
+        if ("admin@pp.edu".equalsIgnoreCase(user.getEmail().trim())) {
+            User existingAdmin = userRepository.findFirstByEmailIgnoreCase("admin@pp.edu").orElse(null);
+            if (existingAdmin != null) {
+                // Reuse the seeded admin record so concurrent auto-provisioning never creates duplicates
+                user.setId(existingAdmin.getId());
+                user.setName(existingAdmin.getName());
+                user.setEmail(existingAdmin.getEmail());
+                user.setRole(existingAdmin.getRole());
+                user.setDepartment(existingAdmin.getDepartment());
+                user.setCollegeName(existingAdmin.getCollegeName());
+                user.setTeam(existingAdmin.getTeam());
+                user.setThemePreference(normalizeTheme(existingAdmin.getThemePreference()));
+                user.setFeedbackNotifications(existingAdmin.getFeedbackNotifications() != null ? existingAdmin.getFeedbackNotifications() : true);
+                user.setReportDueAlerts(existingAdmin.getReportDueAlerts() != null ? existingAdmin.getReportDueAlerts() : true);
+                user.setRiskAlerts(existingAdmin.getRiskAlerts() != null ? existingAdmin.getRiskAlerts() : true);
+                return;
+            }
+        }
         if (user.getFeedbackNotifications() == null) user.setFeedbackNotifications(true);
         if (user.getReportDueAlerts() == null) user.setReportDueAlerts(true);
         if (user.getRiskAlerts() == null) user.setRiskAlerts(true);
@@ -152,6 +170,10 @@ public class UserService {
     public void deleteUser(String id) {
         User user = userRepository.findById(id).orElse(null);
         if (user != null) {
+            if ("admin@pp.edu".equalsIgnoreCase(user.getEmail() != null ? user.getEmail().trim() : "")
+                    || "ADMIN".equalsIgnoreCase(user.getRole())) {
+                throw new IllegalArgumentException("Default administrator account cannot be deleted");
+            }
             String userEmail = user.getEmail() != null ? user.getEmail().trim() : "";
             String userName = user.getName() != null ? user.getName().trim() : "";
 
